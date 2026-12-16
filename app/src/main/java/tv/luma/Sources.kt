@@ -4,10 +4,17 @@ import java.net.URLEncoder
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Stream(val name:String,val group:String,val url:String,val epg:String="")
+class Stream(val name:String,val group:String,val url:String,val epg:String="",val logo:String="")
+
+fun logoUrl(base:String,value:String):String {
+    if(value.isBlank() || value=="null")return ""
+    return runCatching { URL(URL(base),value.trim()).takeIf { it.protocol in listOf("http","https") }?.toString().orEmpty() }.getOrDefault("")
+}
 
 fun playlist(base:String, lines:Sequence<String>):List<Stream> {
     val result=mutableListOf<Stream>()
+    var logo=""
+    val icon=Regex("""tvg-logo="([^"]+)"""",RegexOption.IGNORE_CASE)
     var epg=""
     val tag=Regex("""tvg-id="([^"]+)"""",RegexOption.IGNORE_CASE)
     var title=""
@@ -18,6 +25,7 @@ fun playlist(base:String, lines:Sequence<String>):List<Stream> {
         when {
             line.startsWith("#EXT-X-") -> return listOf(Stream("Live stream","HLS",base))
             line.startsWith("#EXTINF") -> {
+                logo=logoUrl(base,icon.find(line)?.groupValues?.get(1).orEmpty())
                 epg=tag.find(line)?.groupValues?.get(1).orEmpty()
                 title=line.substringAfter(',',"").trim()
                 group=category.find(line)?.groupValues?.get(1).orEmpty()
@@ -27,7 +35,8 @@ fun playlist(base:String, lines:Sequence<String>):List<Stream> {
             else -> {
                 val link=runCatching { URL(URL(base),line) }.getOrNull() ?: continue
                 if(link.protocol in listOf("http","https") && (title.isNotEmpty() || line.startsWith("http")))
-                    result+=Stream(title.ifBlank { "Channel ${result.size+1}" },group.ifBlank { "Other" },link.toString(),epg)
+                    result+=Stream(title.ifBlank { "Channel ${result.size+1}" },group.ifBlank { "Other" },link.toString(),epg,logo)
+                logo=""
                 epg=""
                 title=""
                 group=""
@@ -77,6 +86,6 @@ fun loadSource(config:JSONObject):List<Stream>{
     return List(live.length()){
         val item=live.getJSONObject(it)
         Stream(item.getString("name"),groups[item.optString("category_id")]?:"Other",
-            "$root/live/$u/$p/${item.getLong("stream_id")}.ts",item.optString("epg_channel_id").takeUnless { it=="null" }.orEmpty())
+            "$root/live/$u/$p/${item.getLong("stream_id")}.ts",item.optString("epg_channel_id").takeUnless { it=="null" }.orEmpty(),logoUrl(server,item.optString("stream_icon")))
     }
 }

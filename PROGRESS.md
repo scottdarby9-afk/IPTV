@@ -23,3 +23,9 @@ Replaced channel search with a 90-minute guide, focus-driven details, time marke
 Replaced provider picker and demo with one active provider, replacement and optional secondary XMLTV on M3U. Added indexed persistent listings with 3/7-day limits, foreground and date-change updates, day and window navigation, a charcoal/mint translucent guide and muted live preview. The preview and full screen share a player.
 
 Eight JVM tests passed. Lint reported zero errors and 15 warnings. Fixed a cold-start Settings crash found on Chromecast. The corrected build launched in 703 ms. Verified populated guide, Settings controls, guide refresh status and a 1920×1080 video buffer in a 384×216 preview before and after visiting Settings. Still to validate with separate feeds, actual midnight rollover and seven full days of provider data. Xtream short-guide loading is demand-driven and depends on provider limits.
+
+## 0.4.0 Tuned video header and settings drawer
+
+Guide focus updates programme information and channel artwork independently from the tuned stream. The header uses a larger muted live backdrop and contrast gradients. Removed generated channel numbers, provider summary, sidebar and time step buttons. Added underlined dates, a bottom-left cog and right-side Settings with Categories and Favourites.
+
+Nine local JVM tests passed. On Chromecast verified guide launch, logo presence, full-screen playback, return to a continuing stream, navigation between guide rows and opening the settings panel. Categories opened during device testing. The final nested Back transition still needs manual confirmation. Header artwork depends on provider metadata. New sessions start on the first stream.

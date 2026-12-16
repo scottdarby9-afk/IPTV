@@ -8,7 +8,7 @@ android {
  namespace="tv.luma"
  compileSdk=35
  buildToolsVersion="35.0.0"
- defaultConfig { minSdk=23; targetSdk=35; versionCode=4; versionName="0.3.0" }
+ defaultConfig { minSdk=23; targetSdk=35; versionCode=5; versionName="0.4.0" }
  buildTypes {
      create("performance") {
          initWith(getByName("release"))
@@ -23,6 +23,7 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+ implementation("io.coil-kt:coil-compose:2.7.0")
  implementation(platform("androidx.compose:compose-bom:2024.12.01"))
  implementation("androidx.compose.material3:material3")
  implementation("androidx.tv:tv-material:1.0.0")

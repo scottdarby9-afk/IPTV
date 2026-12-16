@@ -17,6 +17,13 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.draw.clip
 import org.json.JSONObject
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.animation.core.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 
 val mint=Color(0xff80f5cd)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -46,8 +53,6 @@ class MainActivity:ComponentActivity(){
 }
 
 @Composable fun Dashboard(vm:Guide){
-    var preview by remember { mutableStateOf<Stream?>(null) }
-    var pos by remember { mutableStateOf(IntOffset.Zero) }
     androidx.lifecycle.compose.LifecycleStartEffect(vm){
         if(vm.current.value.isNotBlank())vm.refreshGuide()
         onStopOrDispose { }
@@ -56,62 +61,107 @@ class MainActivity:ComponentActivity(){
     val all by vm.channels.collectAsState()
     val profile by vm.current.collectAsState()
     val status by vm.message.collectAsState()
-    var page by remember { mutableIntStateOf(2) }
-    var group by remember { mutableStateOf<String?>(null) }
     val schedule by vm.guide.collectAsState()
-    var playing by remember { mutableIntStateOf(-1) }
-    var expanded by remember { mutableStateOf(false) }
-    val width=if(expanded) 178.dp else 88.dp
-    val focus=remember { FocusRequester() }
+    var full by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    var group by remember(profile){ mutableStateOf<String?>(null) }
+    var favourites by remember(profile){ mutableStateOf(false) }
+    var tuned by remember(profile){ mutableStateOf<Stream?>(null) }
+    val cog=remember { FocusRequester() }
     fun id(s:Stream)=listOf(profile,s.group,s.name).joinToString("\u0000")
-    val visible=remember(all,group,page,stars,profile){
-        all.filter { (group==null || it.group==group) && (page!=1 || id(it) in stars) }
+    val visible=remember(all,group,favourites,stars,profile){
+        all.filter { (group==null || it.group==group) && (!favourites || id(it) in stars) }
     }
-    LaunchedEffect(profile){ if(profile.isNotBlank()){ page=0; group=null } }
-    LaunchedEffect(Unit){ focus.requestFocus() }
-    BackHandler(playing<0 && (page!=0 && profile.isNotBlank() || group!=null)){
-        page=0; group=null
+    val groups=remember(all){all.map { it.group }.distinct()}
+    val channel=remember(tuned,all){
+        val last=tuned
+        all.firstOrNull { it===last || last!=null && it.name==last.name && it.group==last.group } ?: all.firstOrNull()
     }
-    Box(Modifier.fillMaxSize()){
-    Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff18383b),Color(0xff11151e),Color(0xff090a10))))){
-        Column(Modifier.fillMaxHeight().width(width).background(Color.Black.copy(.32f)).padding(12.dp)
-            .onFocusChanged { expanded=it.hasFocus }.focusGroup(),verticalArrangement=Arrangement.spacedBy(16.dp)){
-            Text(if(expanded)"L U M A" else "L",color=mint,fontSize=23.sp,modifier=Modifier.padding(10.dp))
-            listOf("Live TV","Favourites","Settings").forEachIndexed { i,name->
-                Action(if(expanded)name else listOf("▶","★","⚙")[i],
-                    (if(i==2) Modifier.focusRequester(focus) else Modifier).fillMaxWidth()){
-                    preview=null; page=i; group=null
+    LaunchedEffect(profile){if(profile.isNotEmpty())settings=false}
+    BackHandler(!full && !settings && (group!=null || favourites)){
+        group=null; favourites=false
+    }
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
+        if(channel!=null){
+            Cinema(channel,full,Modifier.align(Alignment.TopEnd).fillMaxWidth(.68f).height(198.dp),
+                { step->
+                    val pool=if(channel in visible)visible else all
+                    tuned=pool[(pool.indexOf(channel)+step+pool.size)%pool.size]
+                }){full=false}
+        }
+        if(!full){
+            if(channel==null){
+                Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally){
+                    Text("L U M A",fontSize=32.sp,color=mint)
+                    if(status.isNotBlank())Text(status)
+                    else Action("Connect a provider"){settings=true}
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().height(202.dp)
+                    .background(Brush.horizontalGradient(0f to Color(0xff0b191e),.33f to Color(0xff0b191e),.54f to Color(0xcf0b191e),.80f to Color(0x180b191e),1f to Color.Transparent))
+                    .background(Brush.verticalGradient(0f to Color.Transparent,.60f to Color.Transparent,1f to Color(0xff111d22))))
+                Box(Modifier.fillMaxSize().padding(top=198.dp).background(Brush.linearGradient(
+                    listOf(Color(0xff111d22),Color(0xff10171c),Color(0xff080e13)))))
+                Column(Modifier.fillMaxSize().padding(horizontal=22.dp).padding(bottom=10.dp)
+                    .onPreviewKeyEvent {
+                        if(it.type==KeyEventType.KeyDown && it.key==Key.Menu){settings=true;true}else false
+                    }){
+                    key(group,favourites,schedule){
+                        schedule?.let { source->
+                            Timeline(visible,source,{id(it) in stars},{vm.toggle(id(it),id(it) in stars)},cog,channel){
+                                tuned=visible[it];full=true
+                            }
+                        }
+                    }
                 }
             }
+            var hot by remember { mutableStateOf(false) }
+            Box(Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=10.dp).size(42.dp)
+                .focusRequester(cog).onFocusChanged { hot=it.isFocused }
+                .background(if(hot)mint else Color.White.copy(.07f),RoundedCornerShape(14.dp))
+                .semantics { contentDescription="Settings" }.clickable {settings=true},contentAlignment=Alignment.Center){
+                Icon(Icons.Default.Settings,null,tint=if(hot)Color.Black else Color.White)
+            }
+            if(visible.isEmpty() && all.isNotEmpty())LaunchedEffect(Unit){cog.requestFocus()}
         }
-        Column(Modifier.weight(1f).padding(20.dp,14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(if(page==2)"L U M A    /    SETTINGS" else profile.uppercase()+"    /    "+visible.size+" CHANNELS",color=mint)
-            if(page==2)Text("Settings",fontSize=30.sp)
-            if(status.isNotEmpty())Text(status,color=mint)
-            if(page==2) key(schedule,profile){ Setup(profile,vm,schedule) }
-            else if(all.isEmpty()) Action("Connect a provider"){ page=2 }
-            else {
-
-                val groups=remember(all){ all.map { it.group }.distinct() }
-                LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(6.dp)){
-                    item { Action(if(group==null)"✓ All" else "All"){ group=null } }
-                    items(groups){ g->Action(if(group==g)"✓ $g" else g){ group=g } }
-                }
-                key(group,page,schedule){
-                    schedule?.let { source->
-                        Timeline(visible,source,{id(it) in stars},{vm.toggle(id(it),id(it) in stars)},
-                            {preview=it},{x,y->pos=IntOffset(x,y)},playing>=0){playing=it}
+        if(settings){
+            var categories by remember { mutableStateOf(false) }
+            Dialog(onDismissRequest={if(categories)categories=false else settings=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+                val first=remember { FocusRequester() }
+                val slide=remember { Animatable(1f) }
+                LaunchedEffect(Unit){slide.animateTo(0f,tween(180))}
+                LaunchedEffect(categories){first.requestFocus()}
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(.46f))){
+                    Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(476.dp)
+                        .graphicsLayer { translationX=size.width*slide.value }
+                        .background(Color(0xff101c21)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(if(categories)"Categories" else "Settings",Modifier.weight(1f),fontSize=27.sp)
+                            Action(if(categories)"Back" else "Close",Modifier.focusRequester(first)){
+                                if(categories)categories=false else settings=false
+                            }
+                        }
+                        if(status.isNotEmpty())Text(status,color=mint,fontSize=14.sp)
+                        if(categories){
+                            LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
+                                item { Action(if(!favourites && group==null)"✓ All channels" else "All channels",Modifier.fillMaxWidth()){
+                                    group=null;favourites=false;settings=false
+                                } }
+                                item { Action(if(favourites)"✓ Favourites" else "Favourites",Modifier.fillMaxWidth()){
+                                    group=null;favourites=true;settings=false
+                                } }
+                                items(groups){ g->Action(if(group==g)"✓ $g" else g,Modifier.fillMaxWidth()){
+                                    group=g;favourites=false;settings=false
+                                } }
+                            }
+                        } else {
+                            if(profile.isNotBlank())Action("Categories    ·    "+(if(favourites)"Favourites" else group?:"All channels"),Modifier.fillMaxWidth()){categories=true}
+                            key(schedule,profile){ Setup(profile,vm,schedule) }
+                        }
                     }
                 }
             }
         }
-    }
-    if(page!=2 && visible.isNotEmpty()){
-        val full=playing in visible.indices
-        val stream=visible.getOrNull(playing) ?: preview ?: visible.first()
-        Cinema(stream,full,Modifier.offset { pos }.size(198.dp,112.dp).padding(2.dp).clip(RoundedCornerShape(8.dp)),
-            {playing=(playing+it+visible.size)%visible.size}){preview=stream;playing=-1;focus.requestFocus()}
-    }
     }
 }
 
@@ -134,16 +184,16 @@ class MainActivity:ComponentActivity(){
                 Text("Active provider",color=mint)
                 Text(profile+"   ·   "+if(source?.m3u==true)"M3U" else "Xtream Codes",fontSize=21.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Action("Refresh playlist"){vm.connect(profile,refresh=true)}
-                    Action("Replace provider"){form="provider"}
+                    Action("Refresh"){vm.connect(profile,refresh=true)}
+                    Action("Replace"){form="provider"}
                 }
             }
             Column(Modifier.fillMaxWidth().background(Color.White.copy(.06f),RoundedCornerShape(16.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text("TV guide   ·   "+status,color=mint)
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     listOf(3,7).forEach { n-> Action(if(n==days)"✓ $n days" else "$n days"){if(n!=days)vm.duration(n)} }
-                    Action("Refresh guide"){vm.refreshGuide()}
-                }
+                    }
+                Action("Refresh guide"){vm.refreshGuide()}
                 if(source?.m3u==true)Action(if(source.attached)"Edit secondary XMLTV" else "Add secondary XMLTV"){form="xml"}
             }
         } else {

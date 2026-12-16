@@ -104,7 +104,7 @@ class Guide(app:Application):AndroidViewModel(app){
         message.value="Loading channels…"
         viewModelScope.launch {
             try {
-                val (list,schedule)=withContext(Dispatchers.IO){
+                val (list,schedule,needsLogos)=withContext(Dispatchers.IO){
                     val source=config ?: Vault.open(java.io.ByteArrayOutputStream().apply {
                         for(i in 1..db.size(name) step 500000) write(db.part(name,i))
                     }.toByteArray())
@@ -114,20 +114,20 @@ class Guide(app:Application):AndroidViewModel(app){
                         val streams=loadSource(source)
                         require(streams.isNotEmpty())
                         val cache=JSONArray()
-                        streams.forEach { cache.put(JSONArray().put(it.name).put(it.group).put(it.url).put(it.epg)) }
-                        source.put("cache",cache)
+                        streams.forEach { cache.put(JSONArray().put(it.name).put(it.group).put(it.url).put(it.epg).put(it.logo)) }
+                        source.put("cache",cache).put("hasLogoFields",true)
                         // Read back large libraries in chunks to avoid CursorWindow limits.
                         val data=Vault.seal(source.toString())
                         db.save(Source(name,data))
                         streams
                     } else {
                         val cache=source.getJSONArray("cache")
-                        List(cache.length()){ cache.getJSONArray(it).run { Stream(getString(0),getString(1),getString(2),optString(3)) } }
+                        List(cache.length()){ cache.getJSONArray(it).run { Stream(getString(0),getString(1),getString(2),optString(3),optString(4)) } }
                     }
                     if(xml!=null)db.save(Source(name,Vault.seal(source.toString())))
                     if(config!=null && current.value.isNotBlank() && current.value!=name)db.forget(current.value)
                     if(!refresh)prefs.edit().putString("profile",name).apply()
-                    loaded to Schedule(source,loaded,listings,days.value)
+                    Triple(loaded,Schedule(source,loaded,listings,days.value),!source.optBoolean("hasLogoFields"))
                 }
                 update?.cancel()
                 update=null
@@ -136,6 +136,7 @@ class Guide(app:Application):AndroidViewModel(app){
                 current.value=name
                 message.value=""
                 refreshGuide()
+                if(needsLogos)viewModelScope.launch { yield(); if(current.value==name)connect(name,refresh=true) }
             } catch(e:Exception){
                 message.value="Unable to load channels. Check the address, login and network."
             } finally { busy=false }

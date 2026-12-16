@@ -22,7 +22,11 @@ Settings → TV guide lets you select 3 or 7 days and refresh listings. For M3U,
 
 The local listing database refreshes when the app opens and at a local date change while running. XMLTV is loaded in batches. Xtream short listings are requested for visible channels. The selected range is a cache limit. Providers may publish less data. Saved listings remain available through a failed refresh.
 
-Use the date row to jump by day or 90 minutes, Now to return to live time, or End to see the final window. Navigate across the programme row and past the star to advance. Select a star to change favourites. The muted preview follows the highlighted live channel, including when browsing future listings. Select a channel or programme for full-screen live playback. Back returns to the guide.
+Press Left from a channel name to reach the bottom-left cog, then Select to open Settings on the right. Categories contains All channels, Favourites and the playlist groups. Back returns from Categories to Settings, then to the guide.
+
+The underlined dates jump by day. Choose Now to return to live time. Move right past the star to advance the timeline or hold Left at the first programme to move back. Select a star to toggle a favourite.
+
+Select a channel or programme to tune live playback. Back keeps that stream playing muted behind the guide header. Browsing updates the channel logo and programme text without retuning. A new session starts with the first available stream. Logos come from M3U tvg-logo or Xtream stream_icon. If unavailable the header uses the channel name.
 ## Develop
 
 Open the project root in Android Studio with JDK 17, SDK 35 and build tools 35.0.0. Run ./gradlew assembleDebug assemblePerformance testDebugUnitTest lintDebug (gradlew.bat on Windows). Output is app/build/outputs/apk/debug/app-debug.apk.

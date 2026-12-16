@@ -12,7 +12,12 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.request.CachePolicy
 import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -21,7 +26,7 @@ private data class Listing(val shows:List<Show>,val status:String)
 private class Selection(val channel:Stream,val show:Show?,val status:String)
 
 @Composable fun ColumnScope.Timeline(rows:List<Stream>,schedule:Schedule,saved:(Stream)->Boolean,
-    star:(Stream)->Unit,preview:(Stream)->Unit,position:(Int,Int)->Unit,full:Boolean,play:(Int)->Unit){
+    star:(Stream)->Unit,cog:FocusRequester,tuned:Stream,play:(Int)->Unit){
     if(rows.isEmpty()){Text("No channels in this group");return}
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit){ while(true){ delay(30000); now=System.currentTimeMillis() } }
@@ -34,38 +39,46 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
     val date=remember { SimpleDateFormat("EEE d MMM",Locale.getDefault()) }
     fun time(t:Long)=clock.format(Date(t))
     val selection=remember(rows){ mutableStateOf<Selection?>(null) }
-    val state=rememberLazyListState()
+    val start=remember(rows){rows.indexOf(tuned).coerceAtLeast(0)}
+    val state=rememberLazyListState(initialFirstVisibleItemIndex=start)
     var needsFocus by remember(rows){ mutableStateOf(true) }
     val revision by schedule.revision.collectAsState()
-    LaunchedEffect(rows){ state.scrollToItem(0) }
-    Row(Modifier.fillMaxWidth().height(112.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)){
-        Column(Modifier.weight(1f)){
-            val picked=selection.value
-            val show=picked?.show
-            Text(picked?.channel?.name ?: rows.first().name,color=mint,maxLines=1,fontSize=14.sp)
-            Text(show?.title ?: picked?.status ?: "Loading guide…",fontSize=23.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(show!=null){
-                Text(date.format(Date(show.start))+"    "+time(show.start)+" – "+time(show.end)+"     •     "+(show.end-show.start)/60000+" min",fontSize=13.sp,color=mint)
-                Text(show.description,fontSize=14.sp,lineHeight=17.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+    Column(Modifier.height(198.dp).fillMaxWidth(.57f).padding(top=13.dp,start=10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+        val picked=selection.value
+        val show=picked?.show
+        val ch=picked?.channel ?: rows[start]
+        Row(Modifier.height(39.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            if(ch.logo.isNotBlank()){
+                val context=LocalContext.current
+                var failed by remember(ch.logo){mutableStateOf(false)}
+                if(!failed)AsyncImage(model=remember(ch.logo){ImageRequest.Builder(context).data(ch.logo)
+                    .diskCachePolicy(CachePolicy.DISABLED).size(210,96).build()},
+                    contentDescription="Channel logo",modifier=Modifier.size(78.dp,37.dp),onError={failed=true})
             }
+            Text(ch.name,color=mint,maxLines=1,fontSize=16.sp,overflow=TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.size(198.dp,112.dp).onGloballyPositioned {
-            val p=it.positionInRoot()
-            position(p.x.toInt(),p.y.toInt())
-        }.border(1.dp,mint.copy(.48f),RoundedCornerShape(9.dp)))
+        Text(show?.title ?: picked?.status ?: "Loading guide…",fontSize=26.sp,lineHeight=30.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(show!=null){
+            Text(date.format(Date(show.start))+"    "+time(show.start)+" – "+time(show.end)+"     •     "+(show.end-show.start)/60000+" min",fontSize=13.sp,color=mint)
+            Text(show.description,fontSize=14.sp,lineHeight=18.sp,maxLines=4,overflow=TextOverflow.Ellipsis)
+        }
     }
     val label=190.dp
-    LazyRow(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        item { Cell("Now  "+time(now),Modifier.width(116.dp).height(32.dp),from==base,{}){offset=0} }
-        items(schedule.days){ day->
-            val target=horizon(base,day).coerceAtMost(limit)
-            Cell(if(day==0)"Today" else date.format(Date(target)),Modifier.width(110.dp).height(32.dp),
-                dayKey(from)==dayKey(target),{}){offset=target}
+    LazyRow(Modifier.padding(start=42.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)){
+        item { DateTab("Now  "+time(now),from==base){offset=0} }
+        items(schedule.days+1){ day->
+            val midnight=Calendar.getInstance().apply {
+                timeInMillis=horizon(base,day)
+                set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0)
+            }.timeInMillis
+            if(midnight<=limit+span-1){
+                val target=midnight.coerceIn(base,limit)
+                DateTab(if(day==0)"Today" else date.format(Date(midnight)),
+                    from!=base && dayKey(from)==dayKey(midnight)){offset=target}
+            }
         }
-        item { Cell("− 90 min",Modifier.width(100.dp).height(32.dp),false,{}){offset=maxOf(base,from-span)} }
-        item { Cell("+ 90 min",Modifier.width(100.dp).height(32.dp),false,{}){offset=minOf(limit,from+span)} }
-        item { Cell("End",Modifier.width(64.dp).height(32.dp),from==limit,{}){offset=limit} }
     }
+    Column(Modifier.padding(start=42.dp).weight(1f)){
     Row(Modifier.fillMaxWidth()){
         Text(date.format(Date(from)),Modifier.width(label),color=mint,fontSize=14.sp)
         repeat(3){ Text(time(from+it*HALF),Modifier.weight(1f),fontSize=14.sp) }
@@ -76,7 +89,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
             itemsIndexed(rows){ i,ch->
                 val initial=remember { FocusRequester() }
                 val favourite=remember { FocusRequester() }
-                if(i==0 && needsFocus && !full)LaunchedEffect(rows){ initial.requestFocus(); needsFocus=false }
+                if(i==start && needsFocus)LaunchedEffect(rows){ initial.requestFocus(); needsFocus=false }
                 var listing by remember(ch,schedule){ mutableStateOf(Listing(emptyList(),"Loading guide…")) }
                 LaunchedEffect(ch,schedule,revision){
                     delay(100)
@@ -90,16 +103,16 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                 }
                 val parts=remember(listing,from){window(listing.shows,from,from+span)}
                 var focused by remember(ch){mutableIntStateOf(-1)}
-                LaunchedEffect(focused,listing,now,from,full){
-                    if(!full && (focused>=0 || i==0 && selection.value==null)){
+                LaunchedEffect(focused,listing,now,from){
+                    if(focused>=0 || i==start && selection.value==null){
                         val moment=parts.getOrNull(focused-1)?.start ?: maxOf(now,from)
                         val show=listing.shows.firstOrNull { moment>=it.start && moment<it.end }
                         selection.value=Selection(ch,show,listing.status)
-                        preview(ch)
+
                     }
                 }
                 Row(Modifier.fillMaxWidth().height(39.dp),verticalAlignment=Alignment.CenterVertically){
-                    Cell("${i+1}   ${ch.name}",Modifier.focusRequester(initial).width(label),true,
+                    Cell(ch.name,Modifier.focusRequester(initial).focusProperties { left=cog }.width(label),true,
                         {focused=if(it)0 else -1}){play(i)}
                     Row(Modifier.weight(1f)){
                         parts.forEachIndexed { index,p->
@@ -130,6 +143,18 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
         if(now in from until from+span)BoxWithConstraints(Modifier.fillMaxSize().padding(start=label,end=52.dp)){
             Spacer(Modifier.offset(x=maxWidth*((now-from).toFloat()/span)).width(2.dp).fillMaxHeight().background(mint.copy(.58f)))
         }
+    }
+    }
+}
+
+@Composable private fun DateTab(label:String,selected:Boolean,choose:()->Unit){
+    var hot by remember {mutableStateOf(false)}
+    Box(Modifier.height(35.dp).onFocusChanged {hot=it.isFocused}
+        .drawBehind {
+            if(hot || selected)drawLine(if(hot)Color.White else mint,Offset(0f,size.height-4f),
+                Offset(size.width,size.height-4f),if(hot)4.dp.toPx() else 2.dp.toPx())
+        }.clickable(onClick=choose),contentAlignment=Alignment.Center){
+        Text(label,color=if(hot)Color.White else if(selected)mint else Color(0xffb6c4ca),fontSize=14.sp)
     }
 }
 

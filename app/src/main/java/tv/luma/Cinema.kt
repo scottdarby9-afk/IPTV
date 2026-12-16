@@ -51,7 +51,7 @@ import kotlinx.coroutines.delay
         player.prepare()
         player.play()
     }
-    LaunchedEffect(show,stream){ if(show){ delay(3800); show=false } }
+    LaunchedEffect(show,stream,full){ if(show){ delay(3800); show=false } }
     Box((if(full)Modifier.fillMaxSize() else preview).background(Color.Black).focusRequester(focus).onPreviewKeyEvent {
         val event=it.nativeKeyEvent
         if(event.action!=K.ACTION_DOWN) return@onPreviewKeyEvent false
@@ -67,8 +67,8 @@ import kotlinx.coroutines.delay
         }
         true
     }.focusable(enabled=full)){
-        AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },modifier=Modifier.fillMaxSize())
-        if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.Center),color=mint,fontSize=13.sp)
+        AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },update={ it.resizeMode=if(full) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM },modifier=Modifier.fillMaxSize())
+        if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.CenterEnd).padding(end=26.dp),color=mint,fontSize=13.sp)
         if(full && (show || failed || paused)) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xda101620)).padding(32.dp)){
             Text(stream.group,color=mint)
             Text(stream.name,fontSize=26.sp)
