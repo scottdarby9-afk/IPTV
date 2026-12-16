@@ -52,9 +52,6 @@ fun playlistLogin(server:String):Map<String,String>{
 
 fun loadSource(config:JSONObject):List<Stream>{
     val server=config.getString("server")
-    if(server=="demo") return listOf(
-        Stream("Big Buck Bunny","Blender Foundation","https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"),
-        Stream("Sintel","Blender Foundation","https://storage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"))
     val user=config.optString("user")
     if(user.isEmpty()) return fetch(server).useLines { lines->
         config.put("guideVersion",1)
@@ -80,6 +77,6 @@ fun loadSource(config:JSONObject):List<Stream>{
     return List(live.length()){
         val item=live.getJSONObject(it)
         Stream(item.getString("name"),groups[item.optString("category_id")]?:"Other",
-            "$root/live/$u/$p/${item.getLong("stream_id")}.ts")
+            "$root/live/$u/$p/${item.getLong("stream_id")}.ts",item.optString("epg_channel_id").takeUnless { it=="null" }.orEmpty())
     }
 }

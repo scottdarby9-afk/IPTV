@@ -20,6 +20,7 @@ class Star(@PrimaryKey val id:String)
     @Query("SELECT length(payload) FROM Source WHERE name=:name") fun size(name:String):Int
     @Query("SELECT substr(payload,:start,500000) FROM Source WHERE name=:name") fun part(name:String,start:Int):ByteArray
     @Insert(onConflict=OnConflictStrategy.REPLACE) fun save(row:Source)
+    @Query("DELETE FROM Source WHERE name=:name") fun forget(name:String)
     @Query("SELECT id FROM Star") fun stars():Flow<List<String>>
     @Insert(onConflict=OnConflictStrategy.IGNORE) fun add(row:Star)
     @Delete fun remove(row:Star)
@@ -49,7 +50,7 @@ private object Vault {
 
 class Guide(app:Application):AndroidViewModel(app){
     private val db=Room.databaseBuilder(app,Library::class.java,"tv.db").build().shelf()
-    val names=db.names()
+    val names=db.names().map { list->list.filterNot { it=="Demo" } }
     val stars=db.stars().map { it.toSet() }.flowOn(Dispatchers.Default)
     val channels=MutableStateFlow<List<Stream>>(emptyList())
     val current=MutableStateFlow("")
@@ -57,12 +58,38 @@ class Guide(app:Application):AndroidViewModel(app){
     private var busy=false
     val guide=MutableStateFlow<Schedule?>(null)
     private val prefs=app.getSharedPreferences("startup",0)
+    private val listings=Listings(app)
+    val days=MutableStateFlow(3)
+    private var update:Job?=null
+    fun refreshGuide(){
+        val source=guide.value ?: return
+        if(update?.isActive==true)return
+        update=viewModelScope.launch {
+            try { source.refresh() }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){ source.status.value="Could not refresh guide" }
+        }
+    }
+    fun duration(n:Int){
+        days.value=n
+        prefs.edit().putInt("days",n).apply()
+        if(current.value.isNotBlank())connect(current.value)
+    }
     init {
         viewModelScope.launch {
+            var today=dayKey(System.currentTimeMillis())
+            while(isActive){
+                delay(30000)
+                val next=dayKey(System.currentTimeMillis())
+                if(next!=today){ today=next; refreshGuide() }
+            }
+        }
+        viewModelScope.launch {
             val saved=names.first()
+            days.value=withContext(Dispatchers.IO){prefs.getInt("days",3)}
             val last=withContext(Dispatchers.IO){ prefs.getString("profile",null) }
             if(current.value.isEmpty()){
-                val target=last?.takeIf { it in saved } ?: saved.filterNot { it=="Demo" }.singleOrNull() ?: saved.singleOrNull()
+                val target=last?.takeIf { it in saved } ?: saved.firstOrNull()
                 if(target!=null)connect(target)
             }
         }
@@ -77,11 +104,11 @@ class Guide(app:Application):AndroidViewModel(app){
         message.value="Loading channels…"
         viewModelScope.launch {
             try {
-                val (list,schedule,upgrade)=withContext(Dispatchers.IO){
+                val (list,schedule)=withContext(Dispatchers.IO){
                     val source=config ?: Vault.open(java.io.ByteArrayOutputStream().apply {
                         for(i in 1..db.size(name) step 500000) write(db.part(name,i))
                     }.toByteArray())
-                    if(xml!=null)source.put("xml",xml)
+                    if(xml!=null)source.put("secondary",xml)
                     val loaded=if(config!=null || refresh){
                         source.remove("cache")
                         val streams=loadSource(source)
@@ -97,18 +124,18 @@ class Guide(app:Application):AndroidViewModel(app){
                         val cache=source.getJSONArray("cache")
                         List(cache.length()){ cache.getJSONArray(it).run { Stream(getString(0),getString(1),getString(2),optString(3)) } }
                     }
+                    if(xml!=null)db.save(Source(name,Vault.seal(source.toString())))
+                    if(config!=null && current.value.isNotBlank() && current.value!=name)db.forget(current.value)
                     if(!refresh)prefs.edit().putString("profile",name).apply()
-                    Triple(loaded,Schedule(source,loaded),source.optString("server")!="demo" &&
-                        source.optString("user").isEmpty() && !source.has("guideVersion") &&
-                        runCatching { playlistLogin(source.getString("server")).isEmpty() }.getOrDefault(true))
+                    loaded to Schedule(source,loaded,listings,days.value)
                 }
+                update?.cancel()
+                update=null
                 guide.value=schedule
                 channels.value=list
                 current.value=name
                 message.value=""
-                if(upgrade && !refresh){
-                    viewModelScope.launch { yield(); if(current.value==name)connect(name,refresh=true) }
-                }
+                refreshGuide()
             } catch(e:Exception){
                 message.value="Unable to load channels. Check the address, login and network."
             } finally { busy=false }

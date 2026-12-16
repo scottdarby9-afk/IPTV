@@ -14,16 +14,15 @@ On Android-based Fire TV, open My Fire TV → About and select the device name s
 
 ## Watch
 
-Open Providers and choose Try demo for Blender Foundation samples (Big Buck Bunny and Sintel, CC BY 3.0, via Google sample storage). Demo stays in its own profile. For Xtream use a unique profile name, base server URL including port, username and password. For M3U enter a profile and playlist URL. Prefer HTTPS. HTTP exposes requests to network observers. Refresh replaces the cached list on success. Select a saved profile to reopen it.
+Open Settings to connect one authorised provider. Use a display name and either an M3U playlist URL or an Xtream base URL, username and password. Prefer HTTPS. HTTP exposes requests to network observers. Replace provider validates the new playlist before switching. The current provider opens on startup.
 
-Use the directional pad and Select to browse groups, inspect programme details, play or save favourites. During playback use up/down for channels, Select for details or retry, Play/Pause to toggle, Back to browse.
+## Guide
 
-## Guide and startup
+Settings → TV guide lets you select 3 or 7 days and refresh listings. For M3U, Add secondary XMLTV accepts a plain or gzip XMLTV feed. Programme channel IDs must match playlist tvg-id values or the channel name when no ID is present. Embedded guide sources take priority over overlapping secondary programmes.
 
-The last provider you opened loads from the encrypted cache on startup. On upgrade, select a provider once if several non-demo profiles are stored. Use the up and down buttons for channels and left and right for programmes. Select tunes the live channel even on a future programme. The star at the end of each row toggles favourites.
+The local listing database refreshes when the app opens and at a local date change while running. XMLTV is loaded in batches. Xtream short listings are requested for visible channels. The selected range is a cache limit. Providers may publish less data. Saved listings remain available through a failed refresh.
 
-The grid covers three half-hour slots in device time. Xtream requests short listings for visible channels. M3U supports tvg-id with url-tvg or x-tvg-url headers and standard Xtream get.php URLs. For a separate XMLTV or gzip feed choose Providers → XMLTV, enter the full address and save. Saving an empty field restores automatic detection. Refresh older playlists if needed. Listings are loaded online and cached in memory.
-
+Use the date row to jump by day or 90 minutes, Now to return to live time, or End to see the final window. Navigate across the programme row and past the star to advance. Select a star to change favourites. The muted preview follows the highlighted live channel, including when browsing future listings. Select a channel or programme for full-screen live playback. Back returns to the guide.
 ## Develop
 
 Open the project root in Android Studio with JDK 17, SDK 35 and build tools 35.0.0. Run ./gradlew assembleDebug assemblePerformance testDebugUnitTest lintDebug (gradlew.bat on Windows). Output is app/build/outputs/apk/debug/app-debug.apk.
@@ -34,4 +33,4 @@ The app module separates Compose for TV screens, Guide ViewModel with coroutine 
 
 Set Actions secrets KEYSTORE_BASE64 (base64 signing keystore), STORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD. Increment versionCode and versionName in app/build.gradle.kts before pushing a matching v* tag. CI verifies the debug build, signs the release, verifies its signature and publishes the APK with generated notes. Preserve the signing key for updates.
 
-If installation reports incompatible signatures, use the original signing key or uninstall first (deletes local data). CI debug keys may change between runs. If playback fails check provider limits, TLS, address, device decoder support and network. Refresh expired links. Use demo to isolate provider issues. Clearing app data resets profiles and favourites.
+If installation reports incompatible signatures, use the original signing key or uninstall first (deletes local data). CI debug keys may change between runs. If playback fails check provider limits, TLS, address, device decoder support and network. Refresh expired links. Check the guide status in Settings. Clearing app data resets profiles and favourites.

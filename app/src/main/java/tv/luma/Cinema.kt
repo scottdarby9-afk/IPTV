@@ -19,14 +19,14 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable fun Cinema(stream:Stream,switch:(Int)->Unit,close:()->Unit){
+@Composable fun Cinema(stream:Stream,full:Boolean,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
     val context=LocalContext.current
     val focus=remember { FocusRequester() }
     val player=remember { ExoPlayer.Builder(context).build() }
     var failed by remember { mutableStateOf(false) }
     var show by remember(stream){ mutableStateOf(true) }
     var paused by remember { mutableStateOf(false) }
-    BackHandler { close() }
+    BackHandler(full) { close() }
     DisposableEffect(player){
         val listener=object:Player.Listener {
             override fun onPlayerError(error:PlaybackException){ failed=true }
@@ -38,8 +38,13 @@ import kotlinx.coroutines.delay
         if(!paused)player.play()
         onPauseOrDispose { player.pause() }
     }
-    LaunchedEffect(stream){
-        focus.requestFocus()
+    LaunchedEffect(full){
+        player.volume=if(full)1f else 0f
+        if(full){focus.requestFocus();show=true}
+    }
+    LaunchedEffect(stream,full){
+        if(!full)delay(450)
+        if(player.currentMediaItem?.localConfiguration?.uri?.toString()==stream.url && !failed)return@LaunchedEffect
         failed=false
         paused=false
         player.setMediaItem(MediaItem.fromUri(stream.url))
@@ -47,7 +52,7 @@ import kotlinx.coroutines.delay
         player.play()
     }
     LaunchedEffect(show,stream){ if(show){ delay(3800); show=false } }
-    Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).onPreviewKeyEvent {
+    Box((if(full)Modifier.fillMaxSize() else preview).background(Color.Black).focusRequester(focus).onPreviewKeyEvent {
         val event=it.nativeKeyEvent
         if(event.action!=K.ACTION_DOWN) return@onPreviewKeyEvent false
         when(event.keyCode){
@@ -61,9 +66,10 @@ import kotlinx.coroutines.delay
             else->return@onPreviewKeyEvent false
         }
         true
-    }.focusable()){
+    }.focusable(enabled=full)){
         AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },modifier=Modifier.fillMaxSize())
-        if(show || failed || paused) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xda101620)).padding(32.dp)){
+        if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.Center),color=mint,fontSize=13.sp)
+        if(full && (show || failed || paused)) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xda101620)).padding(32.dp)){
             Text(stream.group,color=mint)
             Text(stream.name,fontSize=26.sp)
             Text(if(failed)"Stream unavailable   •   Select to retry" else if(paused)"Paused" else "↑ ↓   Change channel     •     Back to browse")

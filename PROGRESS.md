@@ -17,3 +17,9 @@ Added a non-debuggable R8 performance variant, simplified focus rendering and re
 ## 0.2.0 Provider startup and live guide
 
 Replaced channel search with a 90-minute guide, focus-driven details, time marker and favourites. Added saved provider startup, XMLTV parsing, gzip and short EPG requests. Tested a cold start on Chromecast with a saved provider, populated programme cells, time and duration. ADB down and up changed and restored the guide header. Seven JVM tests passed and debug lint completed with 14 warnings and no errors. Separate Xtream servers, offline guide persistence, artwork, date navigation and reminders remain unverified or pending.
+
+## 0.3.0 Settings, listings and preview
+
+Replaced provider picker and demo with one active provider, replacement and optional secondary XMLTV on M3U. Added indexed persistent listings with 3/7-day limits, foreground and date-change updates, day and window navigation, a charcoal/mint translucent guide and muted live preview. The preview and full screen share a player.
+
+Eight JVM tests passed. Lint reported zero errors and 15 warnings. Fixed a cold-start Settings crash found on Chromecast. The corrected build launched in 703 ms. Verified populated guide, Settings controls, guide refresh status and a 1920×1080 video buffer in a 384×216 preview before and after visiting Settings. Still to validate with separate feeds, actual midnight rollover and seven full days of provider data. Xtream short-guide loading is demand-driven and depends on provider limits.

@@ -40,43 +40,65 @@ fun window(shows:List<Show>,from:Long,to:Long):List<Show>{
     return result
 }
 
-class Schedule(config:JSONObject,channels:List<Stream>){
+class Schedule(config:JSONObject,channels:List<Stream>,private val db:Listings,val days:Int){
     private val server=config.getString("server")
     private val feed=config.optString("xml").ifBlank { config.optString("autoXml") }
     private fun enc(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
-    private val login=if(server!="demo" && config.optString("user").isBlank())runCatching { playlistLogin(server) }.getOrDefault(emptyMap()) else emptyMap()
+    private val login=if(config.optString("user").isBlank())runCatching { playlistLogin(server) }.getOrDefault(emptyMap()) else emptyMap()
     private val api=if(login.isNotEmpty())
         server.substringBefore("?").removeSuffix("get.php")+"player_api.php?username="+enc(login.getValue("username"))+
-            "&password="+enc(login.getValue("password"))+"&action=get_short_epg&limit=10&stream_id="
+            "&password="+enc(login.getValue("password"))+"&action=get_short_epg&limit=500&stream_id="
         else if(config.optString("user").isEmpty()) "" else
         server.trimEnd('/')+"/player_api.php?username="+enc(config.getString("user"))+
-            "&password="+enc(config.getString("pass"))+"&action=get_short_epg&limit=10&stream_id="
-    private val ids=if(feed.isBlank()) emptySet() else channels.mapTo(hashSetOf()){ it.epg.ifBlank { it.name } }
+            "&password="+enc(config.getString("pass"))+"&action=get_short_epg&limit=500&stream_id="
+    private val feeds=listOf(feed,config.optString("autoXml"),config.optString("secondary")).filter { it.isNotBlank() }.distinct()
+    private val ids=channels.mapTo(hashSetOf()){ it.epg.ifBlank { it.name } }
     private val permits=Semaphore(2)
-    private val cache=android.util.LruCache<String,Pair<Long,List<Show>>>(300)
-    private var xml:Map<String,List<Show>>?=null
-    private var xmlTime=0L
-    private val lock=kotlinx.coroutines.sync.Mutex()
-    val demo=server=="demo"
-    val available=demo || feed.isNotBlank() || api.isNotBlank()
+    val available=feeds.isNotEmpty() || api.isNotBlank()
+    val m3u=config.optString("user").isEmpty()
+    val attached=config.optString("secondary").isNotBlank()
+    val revision=kotlinx.coroutines.flow.MutableStateFlow(0)
+    val status=kotlinx.coroutines.flow.MutableStateFlow("")
+    private val refreshed=java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private fun digest(key:String)=Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()),Base64.NO_WRAP)
+    private val sources=feeds.map { digest(server+it) }
+    private val apiKey=digest(api)
+    suspend fun refresh()=withContext(Dispatchers.IO){
+        refreshed.clear()
+        db.prune(System.currentTimeMillis(),days)
+        var failures=0
+        for((i,url) in feeds.withIndex()){
+            status.value="Updating listings…"
+            try { readXml(url,sources[i]) }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){ failures++ }
+            revision.value++
+        }
+        status.value=when {
+            failures>0 -> "Guide update incomplete • using saved listings"
+            !available -> "Add XMLTV in Settings"
+            else -> "Updated "+SimpleDateFormat("HH:mm",Locale.getDefault()).format(java.util.Date())
+        }
+        revision.value++
+    }
+    private fun key(ch:Stream)=ch.epg.ifBlank { ch.name }
+    suspend fun saved(ch:Stream)=withContext(Dispatchers.IO){
+        val until=horizon(System.currentTimeMillis(),days)
+        val result=mutableListOf<Show>()
+        for(source in sources+apiKey){
+            val incoming=db.read(source,key(ch),until)
+            if(result.isEmpty())result.addAll(incoming)
+            else result.addAll(incoming.filter { b->result.none { a->a.start<b.end && b.start<a.end } })
+        }
+        result.sortedBy { it.start }
+    }
     suspend fun programmes(channel:Stream):List<Show> = withContext(Dispatchers.IO){
-        val now=System.currentTimeMillis()
-        if(demo){
-            val base=now-now%HALF
-            return@withContext List(6){ Show(base+it*HALF,base+(it+1)*HALF,channel.name,"Demo schedule  •  Blender Foundation short film") }
-        }
-        if(feed.isNotBlank()){
-            lock.lock()
-            try {
-                val index=xml?.takeIf { now-xmlTime<3*HALF } ?: readXml().also { xml=it; xmlTime=now }
-                return@withContext index[channel.epg.ifBlank { channel.name }].orEmpty()
-            } finally { lock.unlock() }
-        }
-        if(api.isBlank())return@withContext emptyList()
-        val id=channel.url.substringBefore('?').substringAfterLast('/').substringBefore('.').toLong()
+        val cached=saved(channel)
+        if(api.isBlank() || (feed.isNotBlank() && cached.isNotEmpty()))return@withContext cached
+        val id=channel.url.substringBefore('?').substringAfterLast('/').substringBefore('.').toLongOrNull() ?: return@withContext cached
         permits.withPermit {
             ensureActive()
-            cache.get(id.toString())?.let { if(now-it.first<15*60000L)return@withPermit it.second }
+            if(id.toString() in refreshed)return@withPermit cached
             val list=JSONObject(fetch(api+id).use { it.readText() }).optJSONArray("epg_listings")
             fun decode(text:String)=runCatching { String(Base64.decode(text,Base64.DEFAULT),Charsets.UTF_8) }.getOrDefault(text)
             val shows=buildList {
@@ -87,13 +109,17 @@ class Schedule(config:JSONObject,channels:List<Stream>){
                     if(start>0 && end>start)add(Show(start,end,decode(row.optString("title")),decode(row.optString("description"))))
                 }
             }
-            cache.put(id.toString(),now to shows)
-            shows
+            val until=horizon(System.currentTimeMillis(),days)
+            db.save(apiKey,shows.filter { it.start<until && it.end>System.currentTimeMillis()-HALF }.map {key(channel) to it})
+            refreshed.add(id.toString())
+            saved(channel)
         }
     }
-    private suspend fun readXml():Map<String,List<Show>>{
+    private suspend fun readXml(feed:String,source:String){
         val now=System.currentTimeMillis()
-        val result=hashMapOf<String,MutableList<Show>>()
+        val until=horizon(now,days)
+        val batch=mutableListOf<Pair<String,Show>>()
+        var count=0
         val url=URL(URL(server),feed)
         require(url.protocol in listOf("https","http"))
         url.openConnection().apply { connectTimeout=12000; readTimeout=30000 }.getInputStream().buffered().use { raw->
@@ -108,7 +134,7 @@ class Schedule(config:JSONObject,channels:List<Stream>){
                 val id=parser.getAttributeValue(null,"channel") ?: continue
                 if(id !in ids)continue
                 val start=stamp(parser.getAttributeValue(null,"start").orEmpty()) ?: continue
-                if(start>now+8*HALF)continue
+                if(start>=until)continue
                 val end=stamp(parser.getAttributeValue(null,"stop").orEmpty()) ?: continue
                 if(end<=now-HALF || end<=start)continue
                 var title=""
@@ -121,9 +147,16 @@ class Schedule(config:JSONObject,channels:List<Stream>){
                         "desc"->desc=parser.nextText().take(600)
                     }
                 }
-                result.getOrPut(id){mutableListOf()}.add(Show(start,end,title,desc))
+                batch.add(id to Show(start,end,title,desc))
+                count++
+                if(batch.size>=500){
+                    db.save(source,batch)
+                    batch.clear()
+                    if(count==500)revision.value++
+                }
             }
         }
-        return result
+        db.save(source,batch)
+        require(count>0)
     }
 }

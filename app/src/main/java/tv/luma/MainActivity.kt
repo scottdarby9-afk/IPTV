@@ -46,7 +46,12 @@ class MainActivity:ComponentActivity(){
 }
 
 @Composable fun Dashboard(vm:Guide){
-    val names by vm.names.collectAsState(emptyList())
+    var preview by remember { mutableStateOf<Stream?>(null) }
+    var pos by remember { mutableStateOf(IntOffset.Zero) }
+    androidx.lifecycle.compose.LifecycleStartEffect(vm){
+        if(vm.current.value.isNotBlank())vm.refreshGuide()
+        onStopOrDispose { }
+    }
     val stars by vm.stars.collectAsState(emptySet())
     val all by vm.channels.collectAsState()
     val profile by vm.current.collectAsState()
@@ -63,26 +68,27 @@ class MainActivity:ComponentActivity(){
         all.filter { (group==null || it.group==group) && (page!=1 || id(it) in stars) }
     }
     LaunchedEffect(profile){ if(profile.isNotBlank()){ page=0; group=null } }
-    LaunchedEffect(playing){ if(playing<0)focus.requestFocus() }
+    LaunchedEffect(Unit){ focus.requestFocus() }
     BackHandler(playing<0 && (page!=0 && profile.isNotBlank() || group!=null)){
         page=0; group=null
     }
-    Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff102445),Color(0xff102e64),Color(0xff081126))))){
+    Box(Modifier.fillMaxSize()){
+    Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff18383b),Color(0xff11151e),Color(0xff090a10))))){
         Column(Modifier.fillMaxHeight().width(width).background(Color.Black.copy(.32f)).padding(12.dp)
             .onFocusChanged { expanded=it.hasFocus }.focusGroup(),verticalArrangement=Arrangement.spacedBy(16.dp)){
             Text(if(expanded)"L U M A" else "L",color=mint,fontSize=23.sp,modifier=Modifier.padding(10.dp))
-            listOf("Live TV","Favourites","Providers").forEachIndexed { i,name->
-                Action(if(expanded)name else listOf("▶","★","+")[i],
+            listOf("Live TV","Favourites","Settings").forEachIndexed { i,name->
+                Action(if(expanded)name else listOf("▶","★","⚙")[i],
                     (if(i==2) Modifier.focusRequester(focus) else Modifier).fillMaxWidth()){
-                    page=i; group=null
+                    preview=null; page=i; group=null
                 }
             }
         }
         Column(Modifier.weight(1f).padding(20.dp,14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text(if(page==2)"L U M A    /    SOURCES" else profile.uppercase()+"    /    "+visible.size+" CHANNELS",color=mint)
-            if(page==2)Text("Your providers",fontSize=32.sp)
+            Text(if(page==2)"L U M A    /    SETTINGS" else profile.uppercase()+"    /    "+visible.size+" CHANNELS",color=mint)
+            if(page==2)Text("Settings",fontSize=30.sp)
             if(status.isNotEmpty())Text(status,color=mint)
-            if(page==2) Setup(names,vm){ if(profile.isNotEmpty())page=0 }
+            if(page==2) key(schedule,profile){ Setup(profile,vm,schedule) }
             else if(all.isEmpty()) Action("Connect a provider"){ page=2 }
             else {
 
@@ -93,51 +99,81 @@ class MainActivity:ComponentActivity(){
                 }
                 key(group,page,schedule){
                     schedule?.let { source->
-                        Timeline(visible,source,{id(it) in stars},{vm.toggle(id(it),id(it) in stars)}){playing=it}
+                        Timeline(visible,source,{id(it) in stars},{vm.toggle(id(it),id(it) in stars)},
+                            {preview=it},{x,y->pos=IntOffset(x,y)},playing>=0){playing=it}
                     }
                 }
             }
         }
     }
-    if(playing in visible.indices) Cinema(visible[playing],{playing=(playing+it+visible.size)%visible.size}){playing=-1}
+    if(page!=2 && visible.isNotEmpty()){
+        val full=playing in visible.indices
+        val stream=visible.getOrNull(playing) ?: preview ?: visible.first()
+        Cinema(stream,full,Modifier.offset { pos }.size(198.dp,112.dp).padding(2.dp).clip(RoundedCornerShape(8.dp)),
+            {playing=(playing+it+visible.size)%visible.size}){preview=stream;playing=-1;focus.requestFocus()}
+    }
+    }
 }
 
-@Composable fun Setup(names:List<String>,vm:Guide,select:()->Unit){
-    var editing by remember { mutableStateOf("") }
-    var xml by remember { mutableStateOf("") }
-    var xtream by remember { mutableStateOf(true) }
-    val fields=remember { mutableStateListOf("","","","") }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        names.forEach { name->
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                Action(name){ vm.connect(name); select() }
-                Action("Refresh"){ vm.connect(name,refresh=true) }
-                if(name!="Demo")Action("XMLTV"){ editing=if(editing==name)"" else name; xml="" }
+@Composable fun Setup(profile:String,vm:Guide,source:Schedule?){
+    val days by vm.days.collectAsState()
+    var form by remember(profile){mutableStateOf(if(profile.isEmpty())"provider" else "")}
+    var xtream by remember {mutableStateOf(false)}
+    val fields=remember(form){mutableStateListOf("","","","","")}
+    val empty=remember { kotlinx.coroutines.flow.MutableStateFlow("") }
+    val status by (source?.status ?: empty).collectAsState()
+    fun valid(value:String)=value.trim().matches(Regex("https?://.+"))
+    @Composable fun field(i:Int,title:String){
+        OutlinedTextField(fields[i],{fields[i]=it},Modifier.fillMaxWidth(),singleLine=true,label={Text(title)},
+            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=if(i==0)KeyboardType.Text else KeyboardType.Password),
+            visualTransformation=if(i==0)VisualTransformation.None else PasswordVisualTransformation())
+    }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        if(form==""){
+            Column(Modifier.fillMaxWidth().background(Color.White.copy(.06f),RoundedCornerShape(16.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("Active provider",color=mint)
+                Text(profile+"   ·   "+if(source?.m3u==true)"M3U" else "Xtream Codes",fontSize=21.sp)
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    Action("Refresh playlist"){vm.connect(profile,refresh=true)}
+                    Action("Replace provider"){form="provider"}
+                }
             }
-            if(editing==name){
-                OutlinedTextField(xml,{xml=it},label={Text("XMLTV URL • blank for automatic")},singleLine=true,
-                    visualTransformation=PasswordVisualTransformation(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=KeyboardType.Password))
-                if(xml.isBlank() || xml.trim().matches(Regex("https?://.+")))Action("Save and refresh"){vm.connect(name,refresh=true,xml=xml.trim()); editing=""}
+            Column(Modifier.fillMaxWidth().background(Color.White.copy(.06f),RoundedCornerShape(16.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text("TV guide   ·   "+status,color=mint)
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    listOf(3,7).forEach { n-> Action(if(n==days)"✓ $n days" else "$n days"){if(n!=days)vm.duration(n)} }
+                    Action("Refresh guide"){vm.refreshGuide()}
+                }
+                if(source?.m3u==true)Action(if(source.attached)"Edit secondary XMLTV" else "Add secondary XMLTV"){form="xml"}
+            }
+        } else {
+            if(profile.isNotEmpty())Action("Cancel"){form=""}
+            if(form=="xml"){
+                Text("Secondary XMLTV",color=mint)
+                Text("Fills gaps in the playlist guide. Channel IDs must match.")
+                field(4,"XMLTV or XMLTV.gz URL")
+                if(valid(fields[4]))Action("Save XMLTV"){vm.connect(profile,xml=fields[4].trim());form=""}
+                if(source?.attached==true)Action("Detach secondary XMLTV"){vm.connect(profile,xml="");form=""}
+            } else {
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    Action(if(!xtream)"✓ M3U" else "M3U"){xtream=false}
+                    Action(if(xtream)"✓ Xtream Codes" else "Xtream Codes"){xtream=true}
+                }
+                field(0,"Provider name")
+                field(1,if(xtream)"Server URL" else "Playlist URL")
+                if(xtream){ field(2,"Username"); field(3,"Password") }
+                else field(4,"Secondary XMLTV URL (optional)")
+                if(fields[1].startsWith("http:") || fields[4].startsWith("http:"))Text("HTTP is unencrypted. Prefer HTTPS.")
+                if(fields[0].isNotBlank() && fields[0].trim()!="Demo" && valid(fields[1]) &&
+                    (if(xtream)fields[2].isNotEmpty() && fields[3].isNotEmpty() else fields[4].isBlank() || valid(fields[4]))){
+                    Action(if(profile.isEmpty())"Connect" else "Connect and replace"){
+                        vm.connect(fields[0].trim(),JSONObject().put("server",fields[1].trim())
+                            .put("user",if(xtream)fields[2] else "").put("pass",if(xtream)fields[3] else "")
+                            .put("secondary",if(xtream)"" else fields[4].trim()))
+                        if(profile.isNotBlank())form=""
+                    }
+                }
             }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            Action(if(xtream)"✓ Xtream Codes" else "Xtream Codes"){xtream=true}
-            Action(if(!xtream)"✓ M3U" else "M3U"){xtream=false}
-            Action("Try demo"){vm.connect("Demo",JSONObject().put("server","demo"))}
-        }
-        val count=if(xtream)4 else 2
-        repeat(count){ i->
-            OutlinedTextField(fields[i],{fields[i]=it},Modifier.fillMaxWidth(),singleLine=true,
-                label={Text(listOf("Profile name",if(xtream)"Server URL" else "Playlist URL","Username","Password")[i])},
-                keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=if(i>0) KeyboardType.Password else KeyboardType.Text),
-                visualTransformation=if(i==3 || i==1 && !xtream) PasswordVisualTransformation() else VisualTransformation.None)
-        }
-        if(fields[1].startsWith("http:"))Text("HTTP sends credentials unencrypted. Prefer HTTPS.")
-        if(fields.take(count).all { it.isNotBlank() } && fields[0].trim() !in names && fields[0].trim()!="Demo" && fields[1].trim().matches(Regex("https?://.+"))){
-            Action("Connect and save"){
-                vm.connect(fields[0].trim(),JSONObject().put("server",fields[1].trim())
-                    .put("user",if(xtream)fields[2] else "").put("pass",if(xtream)fields[3] else ""))
-            }
-        } else Text("Enter a unique profile name and a full http:// or https:// address. Demo is reserved.")
     }
 }
