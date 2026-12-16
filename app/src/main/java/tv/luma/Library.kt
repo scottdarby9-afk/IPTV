@@ -1,0 +1,96 @@
+package tv.luma
+import android.app.Application
+import android.security.keystore.*
+import androidx.lifecycle.*
+import androidx.room.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.json.*
+import java.security.KeyStore
+import javax.crypto.*
+import javax.crypto.spec.GCMParameterSpec
+
+@Entity
+class Source(@PrimaryKey val name:String,val payload:ByteArray)
+@Entity
+class Star(@PrimaryKey val id:String)
+
+@Dao interface Shelf {
+    @Query("SELECT name FROM Source ORDER BY name") fun names():Flow<List<String>>
+    @Query("SELECT length(payload) FROM Source WHERE name=:name") fun size(name:String):Int
+    @Query("SELECT substr(payload,:start,500000) FROM Source WHERE name=:name") fun part(name:String,start:Int):ByteArray
+    @Insert(onConflict=OnConflictStrategy.REPLACE) fun save(row:Source)
+    @Query("SELECT id FROM Star") fun stars():Flow<List<String>>
+    @Insert(onConflict=OnConflictStrategy.IGNORE) fun add(row:Star)
+    @Delete fun remove(row:Star)
+}
+@Database(entities=[Source::class,Star::class],version=1,exportSchema=false)
+abstract class Library:RoomDatabase(){ abstract fun shelf():Shelf }
+
+private object Vault {
+    val key by lazy {
+        val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        store.getKey("luma",null) ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder("luma",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
+            generateKey()
+        }
+    }
+    fun cipher()=Cipher.getInstance("AES/GCM/NoPadding")
+    fun seal(value:String)=cipher().run {
+        init(Cipher.ENCRYPT_MODE,key)
+        iv + doFinal(value.toByteArray())
+    }
+    fun open(data:ByteArray)=cipher().run {
+        init(Cipher.DECRYPT_MODE,key,GCMParameterSpec(128,data,0,12))
+        JSONObject(String(doFinal(data,12,data.size-12),Charsets.UTF_8))
+    }
+}
+
+class Guide(app:Application):AndroidViewModel(app){
+    private val db=Room.databaseBuilder(app,Library::class.java,"tv.db").build().shelf()
+    val names=db.names()
+    val stars=db.stars().map { it.toSet() }.flowOn(Dispatchers.Default)
+    val channels=MutableStateFlow<List<Stream>>(emptyList())
+    val current=MutableStateFlow("")
+    val message=MutableStateFlow("")
+    private var busy=false
+
+    fun toggle(id:String,exists:Boolean)=viewModelScope.launch(Dispatchers.IO){
+        if(exists) db.remove(Star(id)) else db.add(Star(id))
+    }
+    fun connect(name:String,config:JSONObject?=null,refresh:Boolean=false){
+        if(busy)return
+        busy=true
+        message.value="Loading channels…"
+        viewModelScope.launch {
+            try {
+                val list=withContext(Dispatchers.IO){
+                    val source=config ?: Vault.open(java.io.ByteArrayOutputStream().apply {
+                        for(i in 1..db.size(name) step 500000) write(db.part(name,i))
+                    }.toByteArray())
+                    if(config!=null || refresh){
+                        source.remove("cache")
+                        val streams=loadSource(source)
+                        require(streams.isNotEmpty())
+                        val cache=JSONArray()
+                        streams.forEach { cache.put(JSONArray().put(it.name).put(it.group).put(it.url)) }
+                        source.put("cache",cache)
+                        // Read back large libraries in chunks to avoid CursorWindow limits.
+                        val data=Vault.seal(source.toString())
+                        db.save(Source(name,data))
+                        streams
+                    } else {
+                        val cache=source.getJSONArray("cache")
+                        List(cache.length()){ cache.getJSONArray(it).run { Stream(getString(0),getString(1),getString(2)) } }
+                    }
+                }
+                channels.value=list
+                current.value=name
+                message.value=""
+            } catch(e:Exception){
+                message.value="Unable to load channels. Check the address, login and network."
+            } finally { busy=false }
+        }
+    }
+}
