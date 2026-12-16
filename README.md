@@ -16,7 +16,13 @@ On Android-based Fire TV, open My Fire TV → About and select the device name s
 
 Open Providers and choose Try demo for Blender Foundation samples (Big Buck Bunny and Sintel, CC BY 3.0, via Google sample storage). Demo stays in its own profile. For Xtream use a unique profile name, base server URL including port, username and password. For M3U enter a profile and playlist URL. Prefer HTTPS. HTTP exposes requests to network observers. Refresh replaces the cached list on success. Select a saved profile to reopen it.
 
-Use the directional pad and Select to browse groups, search, play or save favourites. During playback use up/down for channels, Select for details or retry, Play/Pause to toggle, Back to browse.
+Use the directional pad and Select to browse groups, inspect programme details, play or save favourites. During playback use up/down for channels, Select for details or retry, Play/Pause to toggle, Back to browse.
+
+## Guide and startup
+
+The last provider you opened loads from the encrypted cache on startup. On upgrade, select a provider once if several non-demo profiles are stored. Use the up and down buttons for channels and left and right for programmes. Select tunes the live channel even on a future programme. The star at the end of each row toggles favourites.
+
+The grid covers three half-hour slots in device time. Xtream requests short listings for visible channels. M3U supports tvg-id with url-tvg or x-tvg-url headers and standard Xtream get.php URLs. For a separate XMLTV or gzip feed choose Providers → XMLTV, enter the full address and save. Saving an empty field restores automatic detection. Refresh older playlists if needed. Listings are loaded online and cached in memory.
 
 ## Develop
 

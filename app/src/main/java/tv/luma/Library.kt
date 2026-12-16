@@ -55,26 +55,39 @@ class Guide(app:Application):AndroidViewModel(app){
     val current=MutableStateFlow("")
     val message=MutableStateFlow("")
     private var busy=false
+    val guide=MutableStateFlow<Schedule?>(null)
+    private val prefs=app.getSharedPreferences("startup",0)
+    init {
+        viewModelScope.launch {
+            val saved=names.first()
+            val last=withContext(Dispatchers.IO){ prefs.getString("profile",null) }
+            if(current.value.isEmpty()){
+                val target=last?.takeIf { it in saved } ?: saved.filterNot { it=="Demo" }.singleOrNull() ?: saved.singleOrNull()
+                if(target!=null)connect(target)
+            }
+        }
+    }
 
     fun toggle(id:String,exists:Boolean)=viewModelScope.launch(Dispatchers.IO){
         if(exists) db.remove(Star(id)) else db.add(Star(id))
     }
-    fun connect(name:String,config:JSONObject?=null,refresh:Boolean=false){
+    fun connect(name:String,config:JSONObject?=null,refresh:Boolean=false,xml:String?=null){
         if(busy)return
         busy=true
         message.value="Loading channels…"
         viewModelScope.launch {
             try {
-                val list=withContext(Dispatchers.IO){
+                val (list,schedule,upgrade)=withContext(Dispatchers.IO){
                     val source=config ?: Vault.open(java.io.ByteArrayOutputStream().apply {
                         for(i in 1..db.size(name) step 500000) write(db.part(name,i))
                     }.toByteArray())
-                    if(config!=null || refresh){
+                    if(xml!=null)source.put("xml",xml)
+                    val loaded=if(config!=null || refresh){
                         source.remove("cache")
                         val streams=loadSource(source)
                         require(streams.isNotEmpty())
                         val cache=JSONArray()
-                        streams.forEach { cache.put(JSONArray().put(it.name).put(it.group).put(it.url)) }
+                        streams.forEach { cache.put(JSONArray().put(it.name).put(it.group).put(it.url).put(it.epg)) }
                         source.put("cache",cache)
                         // Read back large libraries in chunks to avoid CursorWindow limits.
                         val data=Vault.seal(source.toString())
@@ -82,12 +95,20 @@ class Guide(app:Application):AndroidViewModel(app){
                         streams
                     } else {
                         val cache=source.getJSONArray("cache")
-                        List(cache.length()){ cache.getJSONArray(it).run { Stream(getString(0),getString(1),getString(2)) } }
+                        List(cache.length()){ cache.getJSONArray(it).run { Stream(getString(0),getString(1),getString(2),optString(3)) } }
                     }
+                    if(!refresh)prefs.edit().putString("profile",name).apply()
+                    Triple(loaded,Schedule(source,loaded),source.optString("server")!="demo" &&
+                        source.optString("user").isEmpty() && !source.has("guideVersion") &&
+                        runCatching { playlistLogin(source.getString("server")).isEmpty() }.getOrDefault(true))
                 }
+                guide.value=schedule
                 channels.value=list
                 current.value=name
                 message.value=""
+                if(upgrade && !refresh){
+                    viewModelScope.launch { yield(); if(current.value==name)connect(name,refresh=true) }
+                }
             } catch(e:Exception){
                 message.value="Unable to load channels. Check the address, login and network."
             } finally { busy=false }

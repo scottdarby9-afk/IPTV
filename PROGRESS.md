@@ -13,3 +13,7 @@ Phase 4 follows device stability testing and includes multiview, catch-up, recor
 ## 0.1.1 Chromecast performance
 
 Added a non-debuggable R8 performance variant, simplified focus rendering and removed animated sidebar reflow. Local assembly, unit tests and lint passed. On a Chromecast after device-side speed compilation, cold launch took 589 ms versus 7928 ms for the original debug launch. Repeated ADB directional navigation showed 14/40 late frames, median 28 ms. Input latency remains open. Test with longer traces, a physical remote, provider data and playback before declaring smooth navigation. CI builds do not automatically apply device-side speed compilation.
+
+## 0.2.0 Provider startup and live guide
+
+Replaced channel search with a 90-minute guide, focus-driven details, time marker and favourites. Added saved provider startup, XMLTV parsing, gzip and short EPG requests. Tested a cold start on Chromecast with a saved provider, populated programme cells, time and duration. ADB down and up changed and restored the guide header. Seven JVM tests passed and debug lint completed with 14 warnings and no errors. Separate Xtream servers, offline guide persistence, artwork, date navigation and reminders remain unverified or pending.

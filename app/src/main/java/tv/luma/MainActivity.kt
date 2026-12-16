@@ -53,54 +53,47 @@ class MainActivity:ComponentActivity(){
     val status by vm.message.collectAsState()
     var page by remember { mutableIntStateOf(2) }
     var group by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
+    val schedule by vm.guide.collectAsState()
     var playing by remember { mutableIntStateOf(-1) }
     var expanded by remember { mutableStateOf(false) }
     val width=if(expanded) 178.dp else 88.dp
     val focus=remember { FocusRequester() }
     fun id(s:Stream)=listOf(profile,s.group,s.name).joinToString("\u0000")
-    val visible=remember(all,group,query,page,stars,profile){
-        all.filter { (group==null || it.group==group) && it.name.contains(query,true) && (page!=1 || id(it) in stars) }
+    val visible=remember(all,group,page,stars,profile){
+        all.filter { (group==null || it.group==group) && (page!=1 || id(it) in stars) }
     }
-    LaunchedEffect(profile){ if(profile.isNotBlank()){ page=0; group=null; query="" } }
+    LaunchedEffect(profile){ if(profile.isNotBlank()){ page=0; group=null } }
     LaunchedEffect(playing){ if(playing<0)focus.requestFocus() }
-    BackHandler(playing<0 && (page!=0 && profile.isNotBlank() || group!=null || query!="")){
-        page=0; group=null; query=""
+    BackHandler(playing<0 && (page!=0 && profile.isNotBlank() || group!=null)){
+        page=0; group=null
     }
-    Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff18383b),Color(0xff11151e),Color(0xff090a10))))){
+    Row(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff102445),Color(0xff102e64),Color(0xff081126))))){
         Column(Modifier.fillMaxHeight().width(width).background(Color.Black.copy(.32f)).padding(12.dp)
             .onFocusChanged { expanded=it.hasFocus }.focusGroup(),verticalArrangement=Arrangement.spacedBy(16.dp)){
             Text(if(expanded)"L U M A" else "L",color=mint,fontSize=23.sp,modifier=Modifier.padding(10.dp))
             listOf("Live TV","Favourites","Providers").forEachIndexed { i,name->
                 Action(if(expanded)name else listOf("▶","★","+")[i],
                     (if(i==2) Modifier.focusRequester(focus) else Modifier).fillMaxWidth()){
-                    page=i; group=null; query=""
+                    page=i; group=null
                 }
             }
         }
-        Column(Modifier.weight(1f).padding(32.dp,20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Column(Modifier.weight(1f).padding(20.dp,14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text(if(page==2)"L U M A    /    SOURCES" else profile.uppercase()+"    /    "+visible.size+" CHANNELS",color=mint)
-            Text(listOf("Live television","Favourites","Your providers")[page],fontSize=32.sp)
+            if(page==2)Text("Your providers",fontSize=32.sp)
             if(status.isNotEmpty())Text(status,color=mint)
             if(page==2) Setup(names,vm){ if(profile.isNotEmpty())page=0 }
             else if(all.isEmpty()) Action("Connect a provider"){ page=2 }
             else {
-                OutlinedTextField(query,{query=it},placeholder={Text("Search channels")},singleLine=true)
+
                 val groups=remember(all){ all.map { it.group }.distinct() }
                 LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(6.dp)){
                     item { Action(if(group==null)"✓ All" else "All"){ group=null } }
                     items(groups){ g->Action(if(group==g)"✓ $g" else g){ group=g } }
                 }
-                if(visible.isEmpty())Text("No matching channels")
-                key(group,page,query){
-                    LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(8.dp)){
-                        itemsIndexed(visible){ i,s->
-                            val saved=id(s) in stars
-                            Row(horizontalArrangement=Arrangement.spacedBy(16.dp)){
-                                Action("${i+1}      ${s.name}",Modifier.weight(1f)){playing=i}
-                                Action(if(saved)"★ Saved" else "☆ Save",Modifier.width(126.dp)){vm.toggle(id(s),saved)}
-                            }
-                        }
+                key(group,page,schedule){
+                    schedule?.let { source->
+                        Timeline(visible,source,{id(it) in stars},{vm.toggle(id(it),id(it) in stars)}){playing=it}
                     }
                 }
             }
@@ -110,16 +103,24 @@ class MainActivity:ComponentActivity(){
 }
 
 @Composable fun Setup(names:List<String>,vm:Guide,select:()->Unit){
+    var editing by remember { mutableStateOf("") }
+    var xml by remember { mutableStateOf("") }
     var xtream by remember { mutableStateOf(true) }
     val fields=remember { mutableStateListOf("","","","") }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         names.forEach { name->
-            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 Action(name){ vm.connect(name); select() }
                 Action("Refresh"){ vm.connect(name,refresh=true) }
+                if(name!="Demo")Action("XMLTV"){ editing=if(editing==name)"" else name; xml="" }
+            }
+            if(editing==name){
+                OutlinedTextField(xml,{xml=it},label={Text("XMLTV URL • blank for automatic")},singleLine=true,
+                    visualTransformation=PasswordVisualTransformation(),keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=KeyboardType.Password))
+                if(xml.isBlank() || xml.trim().matches(Regex("https?://.+")))Action("Save and refresh"){vm.connect(name,refresh=true,xml=xml.trim()); editing=""}
             }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             Action(if(xtream)"✓ Xtream Codes" else "Xtream Codes"){xtream=true}
             Action(if(!xtream)"✓ M3U" else "M3U"){xtream=false}
             Action("Try demo"){vm.connect("Demo",JSONObject().put("server","demo"))}

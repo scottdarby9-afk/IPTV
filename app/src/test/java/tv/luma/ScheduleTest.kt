@@ -1,0 +1,22 @@
+package tv.luma
+import org.junit.Assert.*
+import org.junit.Test
+
+class ScheduleTest {
+    @Test fun playlistCredentials(){
+        assertEquals("a+b",playlistLogin("https://example.org/get.php?password=a%2Bb&username=test")["password"])
+        assertTrue(playlistLogin("https://example.org/custom.m3u").isEmpty())
+    }
+    @Test fun offsets(){
+        assertEquals(3600000L,stamp("20261025013000 +0000")!!-stamp("20261025013000 +0100")!!)
+        assertEquals(0L,stamp("197001010000")!!)
+    }
+    @Test fun gaps(){
+        val rows=window(listOf(Show(8,15,"B",""),Show(-1,4,"A","")),0,10)
+        assertEquals(listOf("A","","B"),rows.map { it.title })
+        assertEquals(10L,rows.sumOf { it.end-it.start })
+    }
+    @Test fun channelId(){
+        assertEquals("bbc.uk",playlist("https://example.org",sequenceOf("#EXTINF:-1 tvg-id=\"bbc.uk\",BBC","1.ts")).single().epg)
+    }
+}

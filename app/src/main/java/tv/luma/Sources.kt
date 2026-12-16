@@ -4,10 +4,12 @@ import java.net.URLEncoder
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Stream(val name:String,val group:String,val url:String)
+class Stream(val name:String,val group:String,val url:String,val epg:String="")
 
 fun playlist(base:String, lines:Sequence<String>):List<Stream> {
     val result=mutableListOf<Stream>()
+    var epg=""
+    val tag=Regex("""tvg-id="([^"]+)"""",RegexOption.IGNORE_CASE)
     var title=""
     var group=""
     val category=Regex("""group-title="([^"]*)"""",RegexOption.IGNORE_CASE)
@@ -16,6 +18,7 @@ fun playlist(base:String, lines:Sequence<String>):List<Stream> {
         when {
             line.startsWith("#EXT-X-") -> return listOf(Stream("Live stream","HLS",base))
             line.startsWith("#EXTINF") -> {
+                epg=tag.find(line)?.groupValues?.get(1).orEmpty()
                 title=line.substringAfter(',',"").trim()
                 group=category.find(line)?.groupValues?.get(1).orEmpty()
             }
@@ -24,7 +27,8 @@ fun playlist(base:String, lines:Sequence<String>):List<Stream> {
             else -> {
                 val link=runCatching { URL(URL(base),line) }.getOrNull() ?: continue
                 if(link.protocol in listOf("http","https") && (title.isNotEmpty() || line.startsWith("http")))
-                    result+=Stream(title.ifBlank { "Channel ${result.size+1}" },group.ifBlank { "Other" },link.toString())
+                    result+=Stream(title.ifBlank { "Channel ${result.size+1}" },group.ifBlank { "Other" },link.toString(),epg)
+                epg=""
                 title=""
                 group=""
             }
@@ -33,8 +37,18 @@ fun playlist(base:String, lines:Sequence<String>):List<Stream> {
     return result
 }
 
-private fun fetch(url:String)=URL(url).also { require(it.protocol in listOf("https","http")) }
+fun fetch(url:String)=URL(url).also { require(it.protocol in listOf("https","http")) }
     .openConnection().apply { connectTimeout=12000; readTimeout=25000 }.getInputStream().bufferedReader()
+
+fun playlistLogin(server:String):Map<String,String>{
+    val url=URL(server)
+    if(!url.path.endsWith("/get.php"))return emptyMap()
+    val args=url.query.orEmpty().split("&").associate {
+        it.substringBefore("=") to java.net.URLDecoder.decode(it.substringAfter("=",""),"UTF-8")
+    }
+    if(args["username"].isNullOrBlank() || args["password"].isNullOrBlank())return emptyMap()
+    return args
+}
 
 fun loadSource(config:JSONObject):List<Stream>{
     val server=config.getString("server")
@@ -42,7 +56,13 @@ fun loadSource(config:JSONObject):List<Stream>{
         Stream("Big Buck Bunny","Blender Foundation","https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"),
         Stream("Sintel","Blender Foundation","https://storage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"))
     val user=config.optString("user")
-    if(user.isEmpty()) return fetch(server).useLines { playlist(server,it) }
+    if(user.isEmpty()) return fetch(server).useLines { lines->
+        config.put("guideVersion",1)
+        val header=Regex("""(?:x-tvg-url|url-tvg)="([^"]+)"""",RegexOption.IGNORE_CASE)
+        playlist(server,lines.onEach { line->
+            if(line.trim().startsWith("#EXTM3U"))header.find(line)?.let { config.put("autoXml",it.groupValues[1].substringBefore(",").trim()) }
+        })
+    }
     fun encode(s:String)=URLEncoder.encode(s,"UTF-8").replace("+","%20")
     val root=server.trimEnd('/')
     val u=encode(user)
