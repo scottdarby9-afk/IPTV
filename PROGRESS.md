@@ -9,3 +9,7 @@ Before scaling up, replace whole-library JSON caching and in-memory filters with
 Phase 2 remaining work includes the personalised home screen, artwork, logos, XMLTV guide, programme overlay, settings and advanced playback controls.
 Phase 3 covers VOD, series, progress and watchlists.
 Phase 4 follows device stability testing and includes multiview, catch-up, recording, profiles, parental controls, backup and optional integrations.
+
+## 0.1.1 Chromecast performance
+
+Added a non-debuggable R8 performance variant, simplified focus rendering and removed animated sidebar reflow. Local assembly, unit tests and lint passed. On a Chromecast after device-side speed compilation, cold launch took 589 ms versus 7928 ms for the original debug launch. Repeated ADB directional navigation showed 14/40 late frames, median 28 ms. Input latency remains open. Test with longer traces, a physical remote, provider data and playback before declaring smooth navigation. CI builds do not automatically apply device-side speed compilation.

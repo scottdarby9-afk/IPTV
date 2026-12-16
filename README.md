@@ -4,7 +4,7 @@ Native Android TV live player for Android 6+ (API 23). No subscription or app ba
 
 ## Install
 
-Download LumaTV-debug from the successful Android TV Actions run and extract app-debug.apk. On Google TV, enable developer options by selecting the OS build seven times. Enable wireless debugging, then use Android platform tools with the pairing and connection addresses displayed on the TV.
+Download LumaTV-performance from the successful Android TV Actions run. Extract app-performance.apk and rename it app-debug.apk for the commands below. This optimised variant uses the debug key. For debugging use LumaTV-debug. On Google TV, enable developer options by selecting the OS build seven times. Enable wireless debugging, then use Android platform tools with the pairing and connection addresses displayed on the TV.
 
     adb pair HOST:PAIR_PORT
     adb connect HOST:DEBUG_PORT
@@ -20,7 +20,7 @@ Use the directional pad and Select to browse groups, search, play or save favour
 
 ## Develop
 
-Open the project root in Android Studio with JDK 17, SDK 35 and build tools 35.0.0. Run ./gradlew assembleDebug testDebugUnitTest lintDebug (gradlew.bat on Windows). Output is app/build/outputs/apk/debug/app-debug.apk.
+Open the project root in Android Studio with JDK 17, SDK 35 and build tools 35.0.0. Run ./gradlew assembleDebug assemblePerformance testDebugUnitTest lintDebug (gradlew.bat on Windows). Output is app/build/outputs/apk/debug/app-debug.apk.
 
 The app module separates Compose for TV screens, Guide ViewModel with coroutine flows, Room persistence, playlist adapters and lifecycle-aware Media3 playback. Android Keystore protects cached credentials and URLs via AES-GCM. Profile names and favourite labels are ordinary database metadata. Keep secrets out of labels, reports and commits.
 

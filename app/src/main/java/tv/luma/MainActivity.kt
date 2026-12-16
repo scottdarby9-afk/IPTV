@@ -3,7 +3,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.viewModels
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -14,7 +15,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
-import androidx.tv.material3.Button
+import androidx.compose.ui.draw.clip
 import org.json.JSONObject
 
 val mint=Color(0xff80f5cd)
@@ -34,8 +35,13 @@ class MainActivity:ComponentActivity(){
 }
 
 @Composable fun Action(label:String,mod:Modifier=Modifier,click:()->Unit){
-    Button(onClick=click,modifier=mod){
-        androidx.tv.material3.Text(label,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    var focused by remember { mutableStateOf(false) }
+    Box(mod.heightIn(min=42.dp).clip(RoundedCornerShape(12.dp))
+        .background(if(focused) mint else Color(0xff26343e))
+        .onFocusChanged { focused=it.isFocused }.clickable(onClick=click)
+        .padding(horizontal=14.dp,vertical=9.dp),contentAlignment=Alignment.CenterStart){
+        androidx.tv.material3.Text(label,color=if(focused) Color.Black else Color.White,
+            maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -50,7 +56,7 @@ class MainActivity:ComponentActivity(){
     var query by remember { mutableStateOf("") }
     var playing by remember { mutableIntStateOf(-1) }
     var expanded by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if(expanded) 178.dp else 80.dp,label="Navigation")
+    val width=if(expanded) 178.dp else 88.dp
     val focus=remember { FocusRequester() }
     fun id(s:Stream)=listOf(profile,s.group,s.name).joinToString("\u0000")
     val visible=remember(all,group,query,page,stars,profile){
@@ -134,4 +140,3 @@ class MainActivity:ComponentActivity(){
         } else Text("Enter a unique profile name and a full http:// or https:// address. Demo is reserved.")
     }
 }
-

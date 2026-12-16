@@ -17,11 +17,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: bash gradlew assembleDebug testDebugUnitTest lintDebug
+      - run: bash gradlew assembleDebug assemblePerformance testDebugUnitTest lintDebug
       - uses: actions/upload-artifact@v4
         with:
           name: LumaTV-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumaTV-performance
+          path: app/build/outputs/apk/performance/*.apk
           if-no-files-found: error
   release:
     needs: verify
