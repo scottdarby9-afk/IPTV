@@ -34,3 +34,9 @@ data class TvOptions(
 ){
     fun volume(full:Boolean,tuned:Boolean)=if(full || (tuned && guideAudio))1f else 0f
 }
+
+fun providerFieldOrder(xml:Boolean,xtream:Boolean)=when {
+    xml->listOf(4)
+    xtream->listOf(0,1,2,3)
+    else->listOf(0,1,4)
+}

@@ -45,3 +45,7 @@ All 13 JVM tests passed. Lint had 0 errors and 18 warnings. Chromecast checks us
 ## 0.6.1 Exit confirmation
 
 Added a confirmation at the main guide. Stay is selected initially and pressing Back again dismisses the prompt. Verified with ADB directional inputs on Chromecast that Stay and Back returned to the guide and selecting Exit returned to the launcher. Performance build, JVM tests and lint passed.
+
+## 0.6.2 TV form navigation
+
+Separated field navigation from editing and assigned explicit focus targets. URLs and usernames are readable. Only the password is masked. Verified on JVC UK 4K Android TV with ADB input that focus moved through the M3U fields to Connect, the keyboard opened on Select, the test URL stayed readable and the Xtream password was masked. No test provider was submitted. Performance build, unit tests and lint passed.

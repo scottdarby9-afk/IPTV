@@ -1,5 +1,11 @@
 package tv.luma
 import android.os.Bundle
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.viewModels
@@ -167,35 +173,115 @@ class MainActivity:ComponentActivity(){
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class,ExperimentalLayoutApi::class)
 @Composable fun ConnectionForm(profile:String,vm:Guide,source:Schedule?,form:String,back:()->Unit){
     var xtream by remember {mutableStateOf(false)}
     val fields=remember(form){mutableStateListOf("","","","","")}
+    var editing by remember { mutableIntStateOf(-1) }
+    val xml=form=="xml"
+    val order=providerFieldOrder(xml,xtream)
+    val targets=remember { List(5){ FocusRequester() } }
+    val types=remember { List(2){ FocusRequester() } }
+    val submit=remember { FocusRequester() }
+    val keyboard=LocalSoftwareKeyboardController.current
     fun valid(value:String)=value.trim().matches(Regex("https?://.+"))
+    val ready=if(xml)valid(fields[4]) else fields[0].isNotBlank() && fields[0].trim()!="Demo" && valid(fields[1]) &&
+        (if(xtream)fields[2].isNotEmpty() && fields[3].isNotEmpty() else fields[4].isBlank() || valid(fields[4]))
+    val hasAction=ready || (xml && source?.attached==true)
     @Composable fun field(i:Int,title:String){
-        OutlinedTextField(fields[i],{fields[i]=it},Modifier.fillMaxWidth(),singleLine=true,label={Text(title)},
-            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=if(i==0)KeyboardType.Text else KeyboardType.Password),
-            visualTransformation=if(i==0)VisualTransformation.None else PasswordVisualTransformation())
+        val index=order.indexOf(i)
+        val previous=order.getOrNull(index-1)?.let { targets[it] }
+            ?: if(xml)FocusRequester.Default else types[if(xtream)1 else 0]
+        val next=order.getOrNull(index+1)?.let { targets[it] }
+            ?: if(hasAction)submit else FocusRequester.Default
+        val password=i==3
+        val editor=remember { FocusRequester() }
+        val bring=remember { BringIntoViewRequester() }
+        var hot by remember { mutableStateOf(false) }
+        val scope=rememberCoroutineScope()
+        fun move(to:FocusRequester){
+            keyboard?.hide()
+            editing=-1
+            scope.launch {
+                withFrameNanos { }
+                if(to==FocusRequester.Default)targets[i].requestFocus() else to.requestFocus()
+            }
+        }
+        if(editing!=i){
+            LaunchedEffect(hot){ if(hot)bring.bringIntoView() }
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(bring).focusRequester(targets[i])
+                .focusProperties {up=previous;down=next}
+                .onFocusChanged {hot=it.isFocused}
+                .border(if(hot)2.dp else 1.dp,if(hot)mint else Color.White.copy(.32f),RoundedCornerShape(8.dp))
+                .clickable {editing=i}.padding(horizontal=14.dp,vertical=8.dp)){
+                Text(title,fontSize=12.sp,color=if(hot)mint else Color.LightGray)
+                Text(when {
+                    fields[i].isBlank()->"Select to enter"
+                    password->"•".repeat(fields[i].length)
+                    else->fields[i]
+                },fontSize=15.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color=if(fields[i].isEmpty())Color.Gray else Color.White)
+            }
+            return
+        }
+        var opened by remember { mutableStateOf(false) }
+        val imeVisible=WindowInsets.isImeVisible
+        LaunchedEffect(Unit){
+            editor.requestFocus()
+            withFrameNanos { }
+            keyboard?.show()
+        }
+        LaunchedEffect(imeVisible){
+            if(imeVisible){opened=true;bring.bringIntoView()}
+            else if(opened && editing==i)move(targets[i])
+        }
+        BackHandler { move(targets[i]) }
+        OutlinedTextField(fields[i],{fields[i]=it},
+            Modifier.fillMaxWidth().bringIntoViewRequester(bring).focusRequester(editor)
+                .focusProperties { up=previous;down=next }
+                .onPreviewKeyEvent { event->
+                    when(event.key){
+                        Key.DirectionDown,Key.DirectionUp->{
+                            val to=if(event.key==Key.DirectionUp)previous else next
+                            if(to==FocusRequester.Default)false
+                            else {
+                                if(event.type==KeyEventType.KeyDown)move(to)
+                                true
+                            }
+                        }
+                        Key.DirectionCenter,Key.Enter,Key.NumPadEnter->{
+                            if(event.type==KeyEventType.KeyUp)move(next)
+                            true
+                        }
+                        else->false
+                    }
+                },singleLine=true,label={Text(title)},
+            keyboardOptions=KeyboardOptions(
+                keyboardType=when(i){1,4->KeyboardType.Uri;3->KeyboardType.Password;else->KeyboardType.Text},
+                autoCorrectEnabled=false,showKeyboardOnFocus=true,
+                imeAction=if(index<order.lastIndex)ImeAction.Next else ImeAction.Done),
+            keyboardActions=KeyboardActions(onNext={move(next)},onDone={move(next)}),
+            visualTransformation=if(password)PasswordVisualTransformation() else VisualTransformation.None)
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(6.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             if(form=="xml"){
                 Text("Secondary XMLTV",color=mint)
                 Text("Fills gaps in the playlist guide. Channel IDs must match.")
                 field(4,"XMLTV or XMLTV.gz URL")
-                if(valid(fields[4]))Action("Save XMLTV"){vm.connect(profile,xml=fields[4].trim());back()}
-                if(source?.attached==true)Action("Detach secondary XMLTV"){vm.connect(profile,xml="");back()}
+                if(ready)Action("Save XMLTV",Modifier.focusRequester(submit)){vm.connect(profile,xml=fields[4].trim());back()}
+                if(source?.attached==true)Action("Detach secondary XMLTV",if(!ready)Modifier.focusRequester(submit) else Modifier){vm.connect(profile,xml="");back()}
             } else {
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Action(if(!xtream)"✓ M3U" else "M3U"){xtream=false}
-                    Action(if(xtream)"✓ Xtream Codes" else "Xtream Codes"){xtream=true}
+                    Action(if(!xtream)"✓ M3U" else "M3U",Modifier.focusRequester(types[0]).focusProperties { down=targets[0] }){xtream=false}
+                    Action(if(xtream)"✓ Xtream Codes" else "Xtream Codes",Modifier.focusRequester(types[1]).focusProperties { down=targets[0] }){xtream=true}
                 }
                 field(0,"Provider name")
                 field(1,if(xtream)"Server URL" else "Playlist URL")
                 if(xtream){ field(2,"Username"); field(3,"Password") }
                 else field(4,"Secondary XMLTV URL (optional)")
                 if(fields[1].startsWith("http:") || fields[4].startsWith("http:"))Text("HTTP is unencrypted. Prefer HTTPS.")
-                if(fields[0].isNotBlank() && fields[0].trim()!="Demo" && valid(fields[1]) &&
-                    (if(xtream)fields[2].isNotEmpty() && fields[3].isNotEmpty() else fields[4].isBlank() || valid(fields[4]))){
-                    Action(if(profile.isEmpty())"Connect" else "Connect and replace"){
+                if(ready){
+                    Action(if(profile.isEmpty())"Connect" else "Connect and replace",Modifier.focusRequester(submit).focusProperties { up=targets[order.last()] }){
                         vm.connect(fields[0].trim(),JSONObject().put("server",fields[1].trim())
                             .put("user",if(xtream)fields[2] else "").put("pass",if(xtream)fields[3] else "")
                             .put("secondary",if(xtream)"" else fields[4].trim()))

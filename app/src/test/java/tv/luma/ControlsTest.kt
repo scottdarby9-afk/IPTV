@@ -3,6 +3,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ControlsTest {
+    @Test fun fieldNavigation(){
+        assertEquals(listOf(0,1,4),providerFieldOrder(false,false))
+        assertEquals(listOf(0,1,2,3),providerFieldOrder(false,true))
+        assertEquals(listOf(4),providerFieldOrder(true,false))
+    }
     @Test fun holdAndRepeat(){
         val key=SelectPress()
         key.down(0,false)

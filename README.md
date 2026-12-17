@@ -14,7 +14,7 @@ On Android-based Fire TV, open My Fire TV → About and select the device name s
 
 ## Watch
 
-Open Settings to connect one authorised provider. Use a display name and either an M3U playlist URL or an Xtream base URL, username and password. Prefer HTTPS. HTTP exposes requests to network observers. Replace provider validates the new playlist before switching. The current provider opens on startup.
+Open Settings to connect one authorised provider. Move between fields with Up and Down. Press Select to edit, then Back to dismiss the keyboard before moving on. URLs are visible on screen, including any embedded credentials. Only the separate Xtream password is masked. Use a display name and either an M3U playlist URL or an Xtream base URL, username and password. Prefer HTTPS. HTTP exposes requests to network observers. Replace provider validates the new playlist before switching. The current provider opens on startup.
 
 ## Guide
 
