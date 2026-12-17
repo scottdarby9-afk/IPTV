@@ -57,3 +57,7 @@ Added Settings → Diagnostics with one-second Media3 samples, decoder counts, c
 ## 0.6.4 Current programme popup
 
 Full-screen tuning and Select show the channel, live programme title and up to two lines of description over a dark gradient for 5.5 seconds. Removed navigation instructions. Lookup uses the live clock and cached guide with asynchronous fallback. All 18 JVM tests passed. Debug lint returned 18 warnings and no errors. Lounge Chromecast accessibility checks verified the programme changed after switching, matched the guide, and a description appeared on a channel with synopsis data. Gradient appearance was not visually inspected.
+
+## 0.7.0
+
+Added five themes across the guide, navigation, settings, diagnostics and playback overlay. Settings > Appearance > Theme shows guide previews. Verified 20 unit tests and lint (0 errors, 18 warnings). Verified the installed performance APK by SHA-256 on three TVs. Tested remote selection and cold-start persistence on the lounge Chromecast and restored Dark Teal.

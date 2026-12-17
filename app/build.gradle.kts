@@ -8,7 +8,7 @@ android {
  namespace="tv.luma"
  compileSdk=35
  buildToolsVersion="35.0.0"
- defaultConfig { minSdk=23; targetSdk=35; versionCode=11; versionName="0.6.4" }
+ defaultConfig { minSdk=23; targetSdk=35; versionCode=12; versionName="0.7.0" }
  buildTypes {
      create("performance") {
          initWith(getByName("release"))

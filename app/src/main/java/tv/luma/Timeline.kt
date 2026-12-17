@@ -56,11 +56,11 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                     .diskCachePolicy(CachePolicy.DISABLED).size(210,96).build()},
                     contentDescription="Channel logo",modifier=Modifier.size(78.dp,37.dp),onError={failed=true})
             }
-            Text(ch.name,color=mint,maxLines=1,fontSize=16.sp,overflow=TextOverflow.Ellipsis)
+            Text(ch.name,color=accent,maxLines=1,fontSize=16.sp,overflow=TextOverflow.Ellipsis)
         }
         Text(show?.title ?: picked?.status ?: "Loading guide…",fontSize=26.sp,lineHeight=30.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         if(show!=null){
-            Text(date.format(Date(show.start))+"    "+time(show.start)+" – "+time(show.end)+"     •     "+(show.end-show.start)/60000+" min",fontSize=13.sp,color=mint)
+            Text(date.format(Date(show.start))+"    "+time(show.start)+" – "+time(show.end)+"     •     "+(show.end-show.start)/60000+" min",fontSize=13.sp,color=accent)
             Text(show.description,fontSize=14.sp,lineHeight=18.sp,maxLines=4,overflow=TextOverflow.Ellipsis)
         }
     }
@@ -81,7 +81,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
     }
     Column(Modifier.weight(1f)){
     Row(Modifier.fillMaxWidth()){
-        Text(date.format(Date(from)),Modifier.width(label),color=mint,fontSize=14.sp)
+        Text(date.format(Date(from)),Modifier.width(label),color=accent,fontSize=14.sp)
         repeat(3){ Text(time(from+it*HALF),Modifier.weight(1f),fontSize=14.sp) }
 
     }
@@ -134,7 +134,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                         parts.forEach { p->
                             val current=focused>=0 && maxOf(now,from) in p.start until p.end
                             Box(Modifier.weight((p.end-p.start).toFloat()).fillMaxHeight().padding(horizontal=1.dp)
-                                .background(if(current)mint.copy(.16f) else Color(0x16ffffff),RoundedCornerShape(7.dp))
+                                .background(if(current)accent.copy(.16f) else Color(0x16ffffff),RoundedCornerShape(7.dp))
                                 .border(1.dp,Color.White.copy(.10f),RoundedCornerShape(7.dp))
                                 .padding(horizontal=9.dp),contentAlignment=Alignment.CenterStart){
                                 Text(p.title.ifBlank {if(parts.size==1)listing.status else "—"},color=Color.White,
@@ -146,7 +146,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
             }
         }
         if(prefs.marker && now in from until from+span)BoxWithConstraints(Modifier.fillMaxSize().padding(start=label)){
-            Spacer(Modifier.offset(x=maxWidth*((now-from).toFloat()/span)).width(2.dp).fillMaxHeight().background(mint.copy(.58f)))
+            Spacer(Modifier.offset(x=maxWidth*((now-from).toFloat()/span)).width(2.dp).fillMaxHeight().background(accent.copy(.58f)))
         }
     }
     }
@@ -154,12 +154,13 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
 
 @Composable private fun DateTab(label:String,selected:Boolean,choose:()->Unit){
     var hot by remember {mutableStateOf(false)}
+    val lineColor=accent
     Box(Modifier.width(100.dp).height(35.dp).onFocusChanged {hot=it.isFocused}
         .drawBehind {
-            if(hot || selected)drawLine(if(hot)Color.White else mint,Offset(8.dp.toPx(),size.height-4f),
+            if(hot || selected)drawLine(if(hot)Color.White else lineColor,Offset(8.dp.toPx(),size.height-4f),
                 Offset(size.width-8.dp.toPx(),size.height-4f),if(hot)4.dp.toPx() else 2.dp.toPx())
         }.clickable(onClick=choose),contentAlignment=Alignment.Center){
-        Text(label,color=if(hot)Color.White else if(selected)mint else Color(0xffb6c4ca),fontSize=14.sp)
+        Text(label,color=if(hot)Color.White else if(selected)accent else palette.muted,fontSize=14.sp)
     }
 }
 
@@ -169,7 +170,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
     val timeout=android.view.ViewConfiguration.getLongPressTimeout().toLong()
     val shape=RoundedCornerShape(7.dp)
     Box(mod.fillMaxHeight().padding(horizontal=1.dp)
-        .background(if(active)mint else Color(0x3095dacb),shape)
+        .background(if(active)accent else palette.channel,shape)
         .onFocusChanged {
             active=it.isFocused
             if(!active)press.cancel()
@@ -190,6 +191,6 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                 true
             }
         }.clickable(onClick=play).padding(horizontal=9.dp),contentAlignment=Alignment.CenterStart){
-        Text(text,color=if(active)Color(0xff092622) else Color.White,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(text,color=if(active)palette.base else Color.White,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }

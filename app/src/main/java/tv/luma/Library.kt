@@ -59,6 +59,11 @@ class Guide(app:Application):AndroidViewModel(app){
     val guide=MutableStateFlow<Schedule?>(null)
     private val prefs=app.getSharedPreferences("startup",0)
     private val listings=Listings(app)
+    val theme=MutableStateFlow(LumaTheme.TEAL)
+    fun selectTheme(value:LumaTheme){
+        theme.value=value
+        prefs.edit().putString("theme",value.name).apply()
+    }
     val options=MutableStateFlow(TvOptions())
     fun configure(next:TvOptions){
         options.value=next
@@ -99,6 +104,7 @@ class Guide(app:Application):AndroidViewModel(app){
             }
         }
         viewModelScope.launch {
+            theme.value=withContext(Dispatchers.IO){ LumaTheme.restore(prefs.getString("theme",null)) }
             options.value=withContext(Dispatchers.IO){
                 TvOptions(prefs.getBoolean("audio",true),prefs.getBoolean("zoom",false),
                     prefs.getBoolean("captions",false),prefs.getBoolean("logos",true),

@@ -45,3 +45,7 @@ The app module separates Compose for TV screens, Guide ViewModel with coroutine 
 Set Actions secrets KEYSTORE_BASE64 (base64 signing keystore), STORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD. Increment versionCode and versionName in app/build.gradle.kts before pushing a matching v* tag. CI verifies the debug build, signs the release, verifies its signature and publishes the APK with generated notes. Preserve the signing key for updates.
 
 If installation reports incompatible signatures, use the original signing key or uninstall first (deletes local data). CI debug keys may change between runs. If playback fails check provider limits, TLS, address, device decoder support and network. Refresh expired links. Check the guide status in Settings. Clearing app data resets profiles and favourites.
+
+## Themes
+
+Open Settings > Appearance > Theme and press Select on a preview. Dark Teal is the default. Midnight Blue, Royal Plum, Champagne and Rosewood are also available. Each TV remembers its own choice across restarts.

@@ -80,17 +80,17 @@ private fun Long.seconds()=(this/1000.0).decimal()+" s"
         horizontalArrangement=Arrangement.SpaceBetween){
         Column {
             Text("Rendered FPS",fontSize=13.sp)
-            Text(s.fps?.decimal() ?: unknown,color=mint,fontSize=28.sp)
+            Text(s.fps?.decimal() ?: unknown,color=accent,fontSize=28.sp)
         }
         Column {
             Text("Buffer ahead",fontSize=13.sp)
-            Text(s.bufferedMs.seconds(),color=mint,fontSize=28.sp)
+            Text(s.bufferedMs.seconds(),color=accent,fontSize=28.sp)
         }
-        Text(s.state,color=if(s.state=="Playing")mint else Color(0xffffca85),fontSize=14.sp)
+        Text(s.state,color=if(s.state=="Playing")accent else Color(0xffffca85),fontSize=14.sp)
     }
     @Composable fun metric(title:String,value:String){
         Row(Modifier.fillMaxWidth().padding(vertical=3.dp)){
-            Text(title,Modifier.weight(1f),fontSize=14.sp,color=Color(0xffb5c9ca))
+            Text(title,Modifier.weight(1f),fontSize=14.sp,color=palette.muted)
             Text(value,fontSize=14.sp)
         }
     }
@@ -104,5 +104,5 @@ private fun Long.seconds()=(this/1000.0).decimal()+" s"
     metric("Rebuffering","${s.stalls} events   ·   "+s.stallMs.seconds())
     metric("Last 3 completed stalls",s.recent.joinToString("   ·   "){it.seconds()}.ifEmpty {unknown})
     Text("Updates every second. Totals reset when you tune a channel. A dash means no measurement is available.",
-        color=Color(0xffb5c9ca),fontSize=12.sp,lineHeight=16.sp)
+        color=palette.muted,fontSize=12.sp,lineHeight=16.sp)
 }

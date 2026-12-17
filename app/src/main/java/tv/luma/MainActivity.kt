@@ -31,7 +31,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 
-val mint=Color(0xff80f5cd)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity:ComponentActivity(){
     private val guide by viewModels<Guide>()
@@ -40,7 +39,8 @@ class MainActivity:ComponentActivity(){
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            MaterialTheme(colorScheme=darkColorScheme(primary=mint)){
+            val theme by guide.theme.collectAsState()
+            LumaStyle(theme){
                 Surface(Modifier.fillMaxSize()){ Dashboard(guide) { finishAndRemoveTask() } }
             }
         }
@@ -50,7 +50,7 @@ class MainActivity:ComponentActivity(){
 @Composable fun Action(label:String,mod:Modifier=Modifier,click:()->Unit){
     var focused by remember { mutableStateOf(false) }
     Box(mod.heightIn(min=42.dp).clip(RoundedCornerShape(12.dp))
-        .background(if(focused) mint else Color(0xff26343e))
+        .background(if(focused) accent else palette.button)
         .onFocusChanged { focused=it.isFocused }.clickable(onClick=click)
         .padding(horizontal=14.dp,vertical=9.dp),contentAlignment=Alignment.CenterStart){
         androidx.tv.material3.Text(label,color=if(focused) Color.Black else Color.White,
@@ -104,7 +104,7 @@ class MainActivity:ComponentActivity(){
     if(confirmExit){
         ExitPrompt(stay={confirmExit=false},exit=exit)
     }
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(palette.glow,palette.middle,palette.base)))){
         if(channel!=null){
             Cinema(channel,full,tuned!=null,prefs,stats,schedule,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
                 { step->
@@ -115,16 +115,16 @@ class MainActivity:ComponentActivity(){
         if(!full){
             if(channel==null){
                 Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text("L U M A",fontSize=32.sp,color=mint)
+                    Text("L U M A",fontSize=32.sp,color=accent)
                     if(status.isNotBlank())Text(status)
                     else Action(if(all.isEmpty())"Connect a provider" else "Manage hidden channels"){settings=true}
                 }
             } else {
                 Box(Modifier.fillMaxWidth().height(234.dp)
-                    .background(Brush.horizontalGradient(0f to Color(0xff0b191e),.49f to Color(0xff0b191e),.59f to Color(0xd90b191e),.76f to Color(0x370b191e),1f to Color.Transparent))
-                    .background(Brush.verticalGradient(0f to Color.Transparent,.47f to Color.Transparent,.75f to Color(0x99111d22),.92f to Color(0xf5111d22),1f to Color(0xff111d22))))
+                    .background(Brush.horizontalGradient(0f to palette.header,.49f to palette.header,.59f to palette.header.copy(.85f),.76f to palette.header.copy(.216f),1f to Color.Transparent))
+                    .background(Brush.verticalGradient(0f to Color.Transparent,.47f to Color.Transparent,.75f to palette.guide.copy(.6f),.92f to palette.guide.copy(.96f),1f to palette.guide)))
                 Box(Modifier.fillMaxSize().padding(top=233.dp).background(Brush.linearGradient(
-                    listOf(Color(0xff111d22),Color(0xff10171c),Color(0xff080e13)))))
+                    listOf(palette.guide,palette.middle,palette.base))))
                 Column(Modifier.fillMaxSize().padding(start=72.dp,end=20.dp,bottom=10.dp)
                     .onPreviewKeyEvent {
                         if(it.type==KeyEventType.KeyDown && it.key==Key.Menu){settings=true;true}else false
@@ -151,9 +151,9 @@ class MainActivity:ComponentActivity(){
             val first=remember { FocusRequester() }
             Dialog(onDismissRequest={options=null}){
                 LaunchedEffect(Unit){first.requestFocus()}
-                Column(Modifier.width(344.dp).background(Color(0xff102126),RoundedCornerShape(18.dp)).padding(22.dp),
+                Column(Modifier.width(344.dp).background(palette.panel,RoundedCornerShape(18.dp)).padding(22.dp),
                     verticalArrangement=Arrangement.spacedBy(12.dp)){
-                    Text(ch.name,fontSize=20.sp,color=mint,maxLines=2)
+                    Text(ch.name,fontSize=20.sp,color=accent,maxLines=2)
                     val saved=id(ch) in stars
                     Action(if(saved)"Remove from Favourites" else "Add to Favourites",Modifier.fillMaxWidth().focusRequester(first)){
                         vm.toggle(id(ch),saved);options=null
@@ -213,9 +213,9 @@ class MainActivity:ComponentActivity(){
             Column(Modifier.fillMaxWidth().bringIntoViewRequester(bring).focusRequester(targets[i])
                 .focusProperties {up=previous;down=next}
                 .onFocusChanged {hot=it.isFocused}
-                .border(if(hot)2.dp else 1.dp,if(hot)mint else Color.White.copy(.32f),RoundedCornerShape(8.dp))
+                .border(if(hot)2.dp else 1.dp,if(hot)accent else Color.White.copy(.32f),RoundedCornerShape(8.dp))
                 .clickable {editing=i}.padding(horizontal=14.dp,vertical=8.dp)){
-                Text(title,fontSize=12.sp,color=if(hot)mint else Color.LightGray)
+                Text(title,fontSize=12.sp,color=if(hot)accent else Color.LightGray)
                 Text(when {
                     fields[i].isBlank()->"Select to enter"
                     password->"•".repeat(fields[i].length)
@@ -266,7 +266,7 @@ class MainActivity:ComponentActivity(){
     }
     Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(6.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             if(form=="xml"){
-                Text("Secondary XMLTV",color=mint)
+                Text("Secondary XMLTV",color=accent)
                 Text("Fills gaps in the playlist guide. Channel IDs must match.")
                 field(4,"XMLTV or XMLTV.gz URL")
                 if(ready)Action("Save XMLTV",Modifier.focusRequester(submit)){vm.connect(profile,xml=fields[4].trim());back()}
@@ -298,10 +298,10 @@ class MainActivity:ComponentActivity(){
     Dialog(onDismissRequest=stay){
         LaunchedEffect(Unit){first.requestFocus()}
         val shape=RoundedCornerShape(20.dp)
-        Column(Modifier.width(380.dp).background(Color(0xff101e23),shape)
+        Column(Modifier.width(380.dp).background(palette.panel,shape)
             .border(1.dp,Color.White.copy(.12f),shape).padding(26.dp),
             verticalArrangement=Arrangement.spacedBy(16.dp)){
-            Text("L U M A",color=mint,fontSize=14.sp)
+            Text("L U M A",color=accent,fontSize=14.sp)
             Text("Would you like to exit?",fontSize=24.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Action("Stay",Modifier.weight(1f).focusRequester(first),stay)

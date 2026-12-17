@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
         true
     }.focusable(enabled=full)){
         AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },update={ it.resizeMode=if(full && !prefs.zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM },modifier=Modifier.fillMaxSize())
-        if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.CenterEnd).padding(end=26.dp),color=mint,fontSize=13.sp)
+        if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.CenterEnd).padding(end=26.dp),color=accent,fontSize=13.sp)
         if(full && (show || failed || paused))key(stream,schedule){
             ChannelPopup(stream,schedule,failed,paused)
         }
@@ -105,12 +105,12 @@ import kotlinx.coroutines.delay
     val current=programme
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color.Transparent, .38f to Color.Transparent,
-        .57f to Color(0x6604090d), .76f to Color(0xcf04090d), 1f to Color(0xfa04090d)
+        .57f to palette.shade.copy(.4f), .76f to palette.shade.copy(.812f), 1f to palette.shade.copy(.98f)
     )),contentAlignment=Alignment.BottomStart){
         Column(Modifier.fillMaxWidth(.82f).padding(start=42.dp,bottom=34.dp),
             verticalArrangement=Arrangement.spacedBy(5.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                Text(stream.name,Modifier.weight(1f,fill=false),color=mint,fontSize=18.sp,
+                Text(stream.name,Modifier.weight(1f,fill=false),color=accent,fontSize=18.sp,
                     fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(failed || paused)Text(if(failed)"Stream unavailable" else "Paused",
                     color=Color.White,fontSize=14.sp)
@@ -119,7 +119,7 @@ import kotlinx.coroutines.delay
             if(title.isNotEmpty())Text(title,color=Color.White,fontSize=29.sp,lineHeight=33.sp,
                 fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
             val summary=current?.description.orEmpty().trim()
-            if(summary.isNotEmpty())Text(summary,color=Color(0xffd6dfe1),fontSize=16.sp,lineHeight=21.sp,
+            if(summary.isNotEmpty())Text(summary,color=palette.text,fontSize=16.sp,lineHeight=21.sp,
                 maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
