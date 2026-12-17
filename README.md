@@ -26,6 +26,8 @@ Use Right and Left on a channel row to shift the guide by 30 minutes. At live ti
 
 Hold Select on a channel and release it to add or remove a favourite or hide the channel. Restore hidden channels under Settings → Live TV → Hidden channels. The date strip starts with Now, Today and the next two dates. Focus the dates and scroll right for later days. Choose Now to return to live time.
 Press Select on a channel to tune live playback. Back keeps the tuned stream playing with sound behind the guide header. Initial previews start muted until you tune a channel. To change this behaviour, use Settings → Playback → Keep audio in guide. Playback also controls full-screen zoom and default subtitles. Settings → Appearance controls channel logos, compact rows, the time marker and clock format. Browsing updates the channel logo and programme text without retuning. A new session starts with the first available stream. Logos come from M3U tvg-logo or Xtream stream_icon. If unavailable the header uses the channel name.
+At the main guide, Back opens an exit confirmation with Stay selected. Select Stay or press Back to dismiss. Choose Exit to close Luma TV.
+
 ## Develop
 
 Open the project root in Android Studio with JDK 17, SDK 35 and build tools 35.0.0. Run ./gradlew assembleDebug assemblePerformance testDebugUnitTest lintDebug (gradlew.bat on Windows). Output is app/build/outputs/apk/debug/app-debug.apk.

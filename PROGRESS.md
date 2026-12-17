@@ -41,3 +41,7 @@ Chromecast checks covered date scrolling, timeline movement, rail focus, long-pr
 The initial preview is muted. After tuning, Back keeps the same audio session playing by default. Long Select opens the channel dialog on release. Added nested settings for provider, channels, guide, playback, appearance and app information. Seven preferences persist locally.
 
 All 13 JVM tests passed. Lint had 0 errors and 18 warnings. Chromecast checks used ADB remote events. The channel menu remained open after a simulated hold. Verified Playback and Appearance navigation and compact rows across restart, then restored normal density. Android reported the same started, unmuted 48 kHz audio session before and after Back. Physical speaker output and the physical remote were not tested.
+
+## 0.6.1 Exit confirmation
+
+Added a confirmation at the main guide. Stay is selected initially and pressing Back again dismisses the prompt. Verified with ADB directional inputs on Chromecast that Stay and Back returned to the guide and selecting Exit returned to the launcher. Performance build, JVM tests and lint passed.

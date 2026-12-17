@@ -135,7 +135,7 @@ private enum class Page(val title:String){
                                     Option("24-hour clock",enabledValue=prefs.clock24){vm.configure(prefs.copy(clock24=!prefs.clock24))}
                                 }
                                 Page.ABOUT->{
-                                    Text("Luma TV   ·   0.6.0",color=mint)
+                                    Text("Luma TV   ·   0.6.1",color=mint)
                                     Text("Hold Select on a channel, then release to manage favourites or hide it. Use Left and Right to browse by half hour. Press Left at live time to open the sidebar.")
                                 }
                                 else->Unit

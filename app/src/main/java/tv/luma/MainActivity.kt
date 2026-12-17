@@ -35,7 +35,7 @@ class MainActivity:ComponentActivity(){
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
             MaterialTheme(colorScheme=darkColorScheme(primary=mint)){
-                Surface(Modifier.fillMaxSize()){ Dashboard(guide) }
+                Surface(Modifier.fillMaxSize()){ Dashboard(guide) { finishAndRemoveTask() } }
             }
         }
     }
@@ -52,7 +52,7 @@ class MainActivity:ComponentActivity(){
     }
 }
 
-@Composable fun Dashboard(vm:Guide){
+@Composable fun Dashboard(vm:Guide,exit:()->Unit){
     androidx.lifecycle.compose.LifecycleStartEffect(vm){
         if(vm.current.value.isNotBlank())vm.refreshGuide()
         onStopOrDispose { }
@@ -84,8 +84,18 @@ class MainActivity:ComponentActivity(){
         unhidden.firstOrNull { it===last || last!=null && it.name==last.name && it.group==last.group } ?: unhidden.firstOrNull()
     }
     LaunchedEffect(profile){if(profile.isNotEmpty())settings=false}
-    BackHandler(!full && !settings && (group!=null || favourites)){
-        group=null; favourites=false
+    var confirmExit by remember { mutableStateOf(false) }
+    BackHandler(!full){
+        when {
+            confirmExit -> confirmExit=false
+            options!=null -> options=null
+            settings -> settings=false
+            group!=null || favourites -> { group=null; favourites=false }
+            else -> confirmExit=true
+        }
+    }
+    if(confirmExit){
+        ExitPrompt(stay={confirmExit=false},exit=exit)
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
         if(channel!=null){
@@ -193,5 +203,23 @@ class MainActivity:ComponentActivity(){
                     }
                 }
             }
+    }
+}
+
+@Composable private fun ExitPrompt(stay:()->Unit,exit:()->Unit){
+    val first=remember { FocusRequester() }
+    Dialog(onDismissRequest=stay){
+        LaunchedEffect(Unit){first.requestFocus()}
+        val shape=RoundedCornerShape(20.dp)
+        Column(Modifier.width(380.dp).background(Color(0xff101e23),shape)
+            .border(1.dp,Color.White.copy(.12f),shape).padding(26.dp),
+            verticalArrangement=Arrangement.spacedBy(16.dp)){
+            Text("L U M A",color=mint,fontSize=14.sp)
+            Text("Would you like to exit?",fontSize=24.sp)
+            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Action("Stay",Modifier.weight(1f).focusRequester(first),stay)
+                Action("Exit",Modifier.weight(1f),exit)
+            }
+        }
     }
 }
