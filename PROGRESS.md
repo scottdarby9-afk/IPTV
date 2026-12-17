@@ -49,3 +49,7 @@ Added a confirmation at the main guide. Stay is selected initially and pressing 
 ## 0.6.2 TV form navigation
 
 Separated field navigation from editing and assigned explicit focus targets. URLs and usernames are readable. Only the password is masked. Verified on JVC UK 4K Android TV with ADB input that focus moved through the M3U fields to Connect, the keyboard opened on Select, the test URL stayed readable and the Xtream password was masked. No test provider was submitted. Performance build, unit tests and lint passed.
+
+## 0.6.3 Playback diagnostics
+
+Added Settings → Diagnostics with one-second Media3 samples, decoder counts, current buffer, source metadata, display refresh and rebuffer history. Measured two live snapshots on the lounge Chromecast with a 1080p HEVC stream at 50 FPS. Rendered frames increased from 987 to 1,388 with zero decoder drops or rebuffer events in that sample. This does not rule out intermittent stream stalls. The Chromecast was returned to standby. All 17 JVM tests passed. Debug lint completed with 18 warnings and no errors.

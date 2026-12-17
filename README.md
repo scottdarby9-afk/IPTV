@@ -28,6 +28,12 @@ Hold Select on a channel and release it to add or remove a favourite or hide the
 Press Select on a channel to tune live playback. Back keeps the tuned stream playing with sound behind the guide header. Initial previews start muted until you tune a channel. To change this behaviour, use Settings → Playback → Keep audio in guide. Playback also controls full-screen zoom and default subtitles. Settings → Appearance controls channel logos, compact rows, the time marker and clock format. Browsing updates the channel logo and programme text without retuning. A new session starts with the first available stream. Logos come from M3U tvg-logo or Xtream stream_icon. If unavailable the header uses the channel name.
 At the main guide, Back opens an exit confirmation with Stay selected. Select Stay or press Back to dismiss. Choose Exit to close Luma TV.
 
+## Playback diagnostics
+
+Open Settings → Diagnostics during playback or after returning to the guide. Rendered FPS estimates the rate of output buffers rendered by Media3 over the last sampling interval. Source FPS and bitrate come from stream metadata. Display refresh is the Android display rate. These measure different things. Rendered FPS does not measure guide UI smoothness or guarantee each frame reached the panel.
+
+Buffer ahead shows playable media in seconds. Dropped frames come from the video decoder counters. Rebuffering counts buffering after playback begins, excluding initial loading. Only the three most recent completed buffering durations are shown, newest first. These counters describe the current tuning session and reset on a stream change. A dash indicates unavailable data.
+
 ## Develop
 
 Open the project root in Android Studio with JDK 17, SDK 35 and build tools 35.0.0. Run ./gradlew assembleDebug assemblePerformance testDebugUnitTest lintDebug (gradlew.bat on Windows). Output is app/build/outputs/apk/debug/app-debug.apk.

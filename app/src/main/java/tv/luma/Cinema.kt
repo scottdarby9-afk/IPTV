@@ -19,10 +19,11 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable fun Cinema(stream:Stream,full:Boolean,tuned:Boolean,prefs:TvOptions,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
+@Composable fun Cinema(stream:Stream,full:Boolean,tuned:Boolean,prefs:TvOptions,stats:kotlinx.coroutines.flow.MutableStateFlow<PlaybackStats>,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
     val context=LocalContext.current
     val focus=remember { FocusRequester() }
     val player=remember { ExoPlayer.Builder(context).build().apply { volume=0f } }
+    MonitorPlayback(player,stats)
     var failed by remember { mutableStateOf(false) }
     var show by remember(stream){ mutableStateOf(true) }
     var paused by remember { mutableStateOf(false) }

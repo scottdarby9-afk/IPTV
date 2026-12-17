@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 private enum class Page(val title:String){
     ROOT("Settings"),SOURCE("Provider"),CHANNELS("Live TV"),GUIDE("TV guide"),
-    VIDEO("Playback"),STYLE("Appearance"),ABOUT("About"),
+    VIDEO("Playback"),STYLE("Appearance"),DIAG("Diagnostics"),ABOUT("About"),
     GROUPS("Categories"),HIDDEN("Hidden channels"),LOGIN("Connect provider"),XML("Guide source")
 }
 
@@ -42,7 +42,7 @@ private enum class Page(val title:String){
     }
 }
 
-@Composable fun TvSettings(vm:Guide,profile:String,source:Schedule?,groups:List<String>,group:String?,
+@Composable fun TvSettings(vm:Guide,stats:MutableStateFlow<PlaybackStats>,profile:String,source:Schedule?,groups:List<String>,group:String?,
     hidden:List<Stream>,restore:(Stream)->Unit,choose:(String?)->Unit,close:()->Unit){
     var page by remember { mutableStateOf(if(profile.isEmpty())Page.LOGIN else Page.ROOT) }
     var returnTo by remember {mutableStateOf(Page.SOURCE)}
@@ -74,7 +74,7 @@ private enum class Page(val title:String){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(page.title,fontSize=25.sp,modifier=Modifier.weight(1f))
                         Action(if(page==Page.ROOT)"Close" else "Back",
-                            if(page in listOf(Page.ABOUT,Page.LOGIN,Page.XML,Page.HIDDEN,Page.GROUPS))target else Modifier){back()}
+                            if(page in listOf(Page.DIAG,Page.ABOUT,Page.LOGIN,Page.XML,Page.HIDDEN,Page.GROUPS))target else Modifier){back()}
                     }
                     if(message.isNotEmpty())Text(message,color=mint,fontSize=13.sp)
                     when(page){
@@ -100,6 +100,7 @@ private enum class Page(val title:String){
                                     section(Page.GUIDE,"$days days  ·  Listings and refresh",Icons.Default.DateRange)
                                     section(Page.VIDEO,"Guide audio, picture and subtitles",Icons.Default.PlayArrow)
                                     section(Page.STYLE,"Guide layout, logos and clock",Icons.Default.Settings)
+                                    section(Page.DIAG,"Frame rate, buffer and dropped frames",Icons.Default.Build)
                                     section(Page.ABOUT,"Version and remote controls",Icons.Default.Info)
                                 }
                                 Page.SOURCE->{
@@ -134,8 +135,9 @@ private enum class Page(val title:String){
                                     Option("Compact rows","Fit more channels on screen",enabledValue=prefs.compact){vm.configure(prefs.copy(compact=!prefs.compact))}
                                     Option("24-hour clock",enabledValue=prefs.clock24){vm.configure(prefs.copy(clock24=!prefs.clock24))}
                                 }
+                                Page.DIAG->Diagnostics(stats)
                                 Page.ABOUT->{
-                                    Text("Luma TV   ·   0.6.2",color=mint)
+                                    Text("Luma TV   ·   0.6.3",color=mint)
                                     Text("Hold Select on a channel, then release to manage favourites or hide it. Use Left and Right to browse by half hour. Press Left at live time to open the sidebar.")
                                 }
                                 else->Unit

@@ -63,6 +63,7 @@ class MainActivity:ComponentActivity(){
         if(vm.current.value.isNotBlank())vm.refreshGuide()
         onStopOrDispose { }
     }
+    val stats=remember { kotlinx.coroutines.flow.MutableStateFlow(PlaybackStats()) }
     val prefs by vm.options.collectAsState()
     val stars by vm.stars.collectAsState(emptySet())
     val all by vm.channels.collectAsState()
@@ -105,7 +106,7 @@ class MainActivity:ComponentActivity(){
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
         if(channel!=null){
-            Cinema(channel,full,tuned!=null,prefs,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
+            Cinema(channel,full,tuned!=null,prefs,stats,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
                 { step->
                     val pool=if(channel in visible)visible else unhidden
                     tuned=pool[(pool.indexOf(channel)+step+pool.size)%pool.size]
@@ -165,7 +166,7 @@ class MainActivity:ComponentActivity(){
             }
         }
         if(settings){
-            TvSettings(vm,profile,schedule,groups,group,all.filter {hiddenKey(it) in hidden},
+            TvSettings(vm,stats,profile,schedule,groups,group,all.filter {hiddenKey(it) in hidden},
                 {vm.toggleHidden(hiddenKey(it))},
                 {group=it;favourites=false;settings=false},
                 {settings=false})
