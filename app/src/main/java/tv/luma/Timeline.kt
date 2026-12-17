@@ -107,7 +107,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                 LaunchedEffect(focused,listing,now,from){
                     if(focused>=0 || i==start && selection.value==null){
                         val moment=maxOf(now,from)
-                        val show=listing.shows.firstOrNull { moment>=it.start && moment<it.end }
+                        val show=listing.shows.onAir(moment)
                         selection.value=Selection(ch,show,listing.status)
 
                     }

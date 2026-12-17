@@ -53,3 +53,7 @@ Separated field navigation from editing and assigned explicit focus targets. URL
 ## 0.6.3 Playback diagnostics
 
 Added Settings → Diagnostics with one-second Media3 samples, decoder counts, current buffer, source metadata, display refresh and rebuffer history. Measured two live snapshots on the lounge Chromecast with a 1080p HEVC stream at 50 FPS. Rendered frames increased from 987 to 1,388 with zero decoder drops or rebuffer events in that sample. This does not rule out intermittent stream stalls. The Chromecast was returned to standby. All 17 JVM tests passed. Debug lint completed with 18 warnings and no errors.
+
+## 0.6.4 Current programme popup
+
+Full-screen tuning and Select show the channel, live programme title and up to two lines of description over a dark gradient for 5.5 seconds. Removed navigation instructions. Lookup uses the live clock and cached guide with asynchronous fallback. All 18 JVM tests passed. Debug lint returned 18 warnings and no errors. Lounge Chromecast accessibility checks verified the programme changed after switching, matched the guide, and a description appeared on a channel with synopsis data. Gradient appearance was not visually inspected.

@@ -20,6 +20,14 @@ class ScheduleTest {
         assertEquals(0L,shiftGuide(0,0,end,false))
         assertEquals(end,shiftGuide(end,0,end,true))
     }
+    @Test fun onAirUsesLiveClock(){
+        val shows=listOf(Show(100,200,"First","Synopsis"),Show(200,300,"Next",""))
+        assertNull(shows.onAir(99))
+        assertEquals("Synopsis",shows.onAir(100)?.description)
+        assertEquals("Next",shows.onAir(200)?.title)
+        assertNull(shows.onAir(300))
+        assertNull(emptyList<Show>().onAir(100))
+    }
     @Test fun offsets(){
         assertEquals(3600000L,stamp("20261025013000 +0000")!!-stamp("20261025013000 +0100")!!)
         assertEquals(0L,stamp("197001010000")!!)

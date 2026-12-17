@@ -18,6 +18,7 @@ fun shiftGuide(from:Long,base:Long,limit:Long,right:Boolean)=
     (from+if(right)HALF else -HALF).coerceIn(base,limit)
 
 data class Show(val start:Long,val end:Long,val title:String,val description:String)
+fun List<Show>.onAir(at:Long)=firstOrNull { at>=it.start && at<it.end }
 private val xmlClock=object:ThreadLocal<SimpleDateFormat>(){
     override fun initialValue()=SimpleDateFormat("yyyyMMddHHmmss Z",Locale.US).apply { isLenient=false }
 }

@@ -106,7 +106,7 @@ class MainActivity:ComponentActivity(){
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
         if(channel!=null){
-            Cinema(channel,full,tuned!=null,prefs,stats,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
+            Cinema(channel,full,tuned!=null,prefs,stats,schedule,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
                 { step->
                     val pool=if(channel in visible)visible else unhidden
                     tuned=pool[(pool.indexOf(channel)+step+pool.size)%pool.size]

@@ -8,6 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
@@ -19,7 +23,7 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable fun Cinema(stream:Stream,full:Boolean,tuned:Boolean,prefs:TvOptions,stats:kotlinx.coroutines.flow.MutableStateFlow<PlaybackStats>,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
+@Composable fun Cinema(stream:Stream,full:Boolean,tuned:Boolean,prefs:TvOptions,stats:kotlinx.coroutines.flow.MutableStateFlow<PlaybackStats>,schedule:Schedule?,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
     val context=LocalContext.current
     val focus=remember { FocusRequester() }
     val player=remember { ExoPlayer.Builder(context).build().apply { volume=0f } }
@@ -58,7 +62,7 @@ import kotlinx.coroutines.delay
         player.prepare()
         player.play()
     }
-    LaunchedEffect(show,stream,full){ if(show){ delay(3800); show=false } }
+    LaunchedEffect(show,stream,full){ if(show){ delay(5500); show=false } }
     Box((if(full)Modifier.fillMaxSize() else preview).background(Color.Black).focusRequester(focus).onPreviewKeyEvent {
         val event=it.nativeKeyEvent
         if(event.action!=K.ACTION_DOWN) return@onPreviewKeyEvent false
@@ -76,10 +80,47 @@ import kotlinx.coroutines.delay
     }.focusable(enabled=full)){
         AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },update={ it.resizeMode=if(full && !prefs.zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM },modifier=Modifier.fillMaxSize())
         if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.CenterEnd).padding(end=26.dp),color=mint,fontSize=13.sp)
-        if(full && (show || failed || paused)) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xda101620)).padding(32.dp)){
-            Text(stream.group,color=mint)
-            Text(stream.name,fontSize=26.sp)
-            Text(if(failed)"Stream unavailable   •   Select to retry" else if(paused)"Paused" else "↑ ↓   Change channel     •     Back to browse")
+        if(full && (show || failed || paused))key(stream,schedule){
+            ChannelPopup(stream,schedule,failed,paused)
+        }
+    }
+}
+
+@Composable private fun ChannelPopup(stream:Stream,schedule:Schedule?,failed:Boolean,paused:Boolean){
+    var programme by remember {mutableStateOf<Show?>(null)}
+    if(schedule!=null && schedule.available){
+        val revision by schedule.revision.collectAsState()
+        LaunchedEffect(revision){
+            try {
+                programme=schedule.saved(stream).onAir(System.currentTimeMillis())
+                if(programme==null){
+                    // Skip network work on intermediate channels during rapid switching.
+                    delay(250)
+                    programme=schedule.programmes(stream).onAir(System.currentTimeMillis())
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){ /* Playback remains usable without guide data. */ }
+        }
+    }
+    val current=programme
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        0f to Color.Transparent, .38f to Color.Transparent,
+        .57f to Color(0x6604090d), .76f to Color(0xcf04090d), 1f to Color(0xfa04090d)
+    )),contentAlignment=Alignment.BottomStart){
+        Column(Modifier.fillMaxWidth(.82f).padding(start=42.dp,bottom=34.dp),
+            verticalArrangement=Arrangement.spacedBy(5.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Text(stream.name,Modifier.weight(1f,fill=false),color=mint,fontSize=18.sp,
+                    fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(failed || paused)Text(if(failed)"Stream unavailable" else "Paused",
+                    color=Color.White,fontSize=14.sp)
+            }
+            val title=current?.title.orEmpty().trim()
+            if(title.isNotEmpty())Text(title,color=Color.White,fontSize=29.sp,lineHeight=33.sp,
+                fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+            val summary=current?.description.orEmpty().trim()
+            if(summary.isNotEmpty())Text(summary,color=Color(0xffd6dfe1),fontSize=16.sp,lineHeight=21.sp,
+                maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
 }

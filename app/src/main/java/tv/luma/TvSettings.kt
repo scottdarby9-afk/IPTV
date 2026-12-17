@@ -137,7 +137,7 @@ private enum class Page(val title:String){
                                 }
                                 Page.DIAG->Diagnostics(stats)
                                 Page.ABOUT->{
-                                    Text("Luma TV   ·   0.6.3",color=mint)
+                                    Text("Luma TV   ·   0.6.4",color=mint)
                                     Text("Hold Select on a channel, then release to manage favourites or hide it. Use Left and Right to browse by half hour. Press Left at live time to open the sidebar.")
                                 }
                                 else->Unit
