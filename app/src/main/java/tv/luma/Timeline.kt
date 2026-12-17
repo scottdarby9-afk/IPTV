@@ -26,7 +26,7 @@ private data class Listing(val shows:List<Show>,val status:String)
 private class Selection(val channel:Stream,val show:Show?,val status:String)
 
 @Composable fun ColumnScope.Timeline(rows:List<Stream>,schedule:Schedule,options:(Stream)->Unit,
-    rail:FocusRequester,grid:FocusRequester,tuned:Stream,play:(Int)->Unit){
+    rail:FocusRequester,grid:FocusRequester,tuned:Stream,prefs:TvOptions,play:(Int)->Unit){
     if(rows.isEmpty()){Text("No channels in this group");return}
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit){ while(true){ delay(30000); now=System.currentTimeMillis() } }
@@ -35,7 +35,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
     val limit=horizon(base,schedule.days)-span
     var offset by remember { mutableLongStateOf(0) }
     val from=if(offset==0L)base else offset.coerceIn(base,limit)
-    val clock=remember { SimpleDateFormat("HH:mm",Locale.getDefault()) }
+    val clock=remember(prefs.clock24) { SimpleDateFormat(if(prefs.clock24)"HH:mm" else "h:mm a",Locale.getDefault()) }
     val date=remember { SimpleDateFormat("EEE d MMM",Locale.getDefault()) }
     fun time(t:Long)=clock.format(Date(t))
     val selection=remember(rows){ mutableStateOf<Selection?>(null) }
@@ -49,7 +49,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
         val show=picked?.show
         val ch=picked?.channel ?: rows[start]
         Row(Modifier.height(39.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            if(ch.logo.isNotBlank()){
+            if(prefs.logos && ch.logo.isNotBlank()){
                 val context=LocalContext.current
                 var failed by remember(ch.logo){mutableStateOf(false)}
                 if(!failed)AsyncImage(model=remember(ch.logo){ImageRequest.Builder(context).data(ch.logo)
@@ -112,7 +112,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
 
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(39.dp).onPreviewKeyEvent { e->
+                Row(Modifier.fillMaxWidth().height(if(prefs.compact)33.dp else 39.dp).onPreviewKeyEvent { e->
                     when(e.key){
                         Key.DirectionRight,Key.DirectionLeft->{
                             if(e.type==KeyEventType.KeyDown){
@@ -145,7 +145,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                 }
             }
         }
-        if(now in from until from+span)BoxWithConstraints(Modifier.fillMaxSize().padding(start=label)){
+        if(prefs.marker && now in from until from+span)BoxWithConstraints(Modifier.fillMaxSize().padding(start=label)){
             Spacer(Modifier.offset(x=maxWidth*((now-from).toFloat()/span)).width(2.dp).fillMaxHeight().background(mint.copy(.58f)))
         }
     }
@@ -165,28 +165,27 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
 
 @Composable private fun ChannelName(text:String,mod:Modifier,focus:(Boolean)->Unit,hold:()->Unit,play:()->Unit){
     var active by remember {mutableStateOf(false)}
-    val scope=rememberCoroutineScope()
-    var timer by remember { mutableStateOf<Job?>(null) }
-    val latestHold by rememberUpdatedState(hold)
+    val press=remember { SelectPress() }
     val timeout=android.view.ViewConfiguration.getLongPressTimeout().toLong()
     val shape=RoundedCornerShape(7.dp)
     Box(mod.fillMaxHeight().padding(horizontal=1.dp)
         .background(if(active)mint else Color(0x3095dacb),shape)
         .onFocusChanged {
             active=it.isFocused
-            if(!active){timer?.cancel();timer=null}
+            if(!active)press.cancel()
             focus(active)
         }.onPreviewKeyEvent { event->
             if(event.key!=Key.DirectionCenter && event.key!=Key.Enter && event.key!=Key.NumPadEnter)false
             else {
-                if(event.type==KeyEventType.KeyDown && event.nativeKeyEvent.isLongPress && timer!=null){
-                    timer?.cancel();timer=null;hold()
-                }else if(event.type==KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount==0){
-                    timer?.cancel()
-                    timer=scope.launch { delay(timeout);timer=null;latestHold() }
-                }else if(event.type==KeyEventType.KeyUp && timer!=null){
-                    timer?.cancel();timer=null
-                    if(event.nativeKeyEvent.eventTime-event.nativeKeyEvent.downTime>=timeout)hold() else play()
+                val key=event.nativeKeyEvent
+                if(event.type==KeyEventType.KeyDown){
+                    press.down(key.eventTime,key.isLongPress)
+                }else if(event.type==KeyEventType.KeyUp){
+                    when(press.release(key.eventTime,timeout,key.isCanceled)){
+                        SelectAction.MENU->hold()
+                        SelectAction.PLAY->play()
+                        SelectAction.NONE->Unit
+                    }
                 }
                 true
             }

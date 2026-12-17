@@ -35,3 +35,9 @@ Nine local JVM tests passed. On Chromecast verified guide launch, logo presence,
 Added the Luma rail, remote hold menu, persistent hidden channels, 30-minute horizontal navigation and a compact scrolling date strip. Narrowed the live backdrop to the right 51% and extended the fade to the timeline. Removed the star column.
 
 Chromecast checks covered date scrolling, timeline movement, rail focus, long-press favourite add/remove and hide/restore via Settings. Restored initial preferences and standby. Ten JVM tests passed. Debug lint had 16 warnings and no errors. Device checks used ADB remote events and accessibility state. Gradient appearance still needs visual review.
+
+## 0.6.0 Guide audio, channel actions and settings
+
+The initial preview is muted. After tuning, Back keeps the same audio session playing by default. Long Select opens the channel dialog on release. Added nested settings for provider, channels, guide, playback, appearance and app information. Seven preferences persist locally.
+
+All 13 JVM tests passed. Lint had 0 errors and 18 warnings. Chromecast checks used ADB remote events. The channel menu remained open after a simulated hold. Verified Playback and Appearance navigation and compact rows across restart, then restored normal density. Android reported the same started, unmuted 48 kHz audio session before and after Back. Physical speaker output and the physical remote were not tested.

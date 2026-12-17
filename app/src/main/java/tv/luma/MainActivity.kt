@@ -57,6 +57,7 @@ class MainActivity:ComponentActivity(){
         if(vm.current.value.isNotBlank())vm.refreshGuide()
         onStopOrDispose { }
     }
+    val prefs by vm.options.collectAsState()
     val stars by vm.stars.collectAsState(emptySet())
     val all by vm.channels.collectAsState()
     val profile by vm.current.collectAsState()
@@ -88,7 +89,7 @@ class MainActivity:ComponentActivity(){
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
         if(channel!=null){
-            Cinema(channel,full,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
+            Cinema(channel,full,tuned!=null,prefs,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
                 { step->
                     val pool=if(channel in visible)visible else unhidden
                     tuned=pool[(pool.indexOf(channel)+step+pool.size)%pool.size]
@@ -113,7 +114,7 @@ class MainActivity:ComponentActivity(){
                     }){
                     key(group,favourites,schedule){
                         schedule?.let { source->
-                            Timeline(visible,source,{options=it},rail,grid,channel){
+                            Timeline(visible,source,{options=it},rail,grid,channel,prefs){
                                 tuned=visible[it];full=true
                             }
                         }
@@ -148,60 +149,17 @@ class MainActivity:ComponentActivity(){
             }
         }
         if(settings){
-            var categories by remember { mutableStateOf(false) }
-            var manageHidden by remember { mutableStateOf(false) }
-            Dialog(onDismissRequest={if(manageHidden)manageHidden=false else if(categories)categories=false else settings=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
-                val first=remember { FocusRequester() }
-                val slide=remember { Animatable(1f) }
-                LaunchedEffect(Unit){slide.animateTo(0f,tween(180))}
-                LaunchedEffect(categories,manageHidden){first.requestFocus()}
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(.46f))){
-                    Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(476.dp)
-                        .graphicsLayer { translationX=size.width*slide.value }
-                        .background(Color(0xff101c21)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(if(manageHidden)"Hidden channels" else if(categories)"Categories" else "Settings",Modifier.weight(1f),fontSize=27.sp)
-                            Action(if(categories || manageHidden)"Back" else "Close",Modifier.focusRequester(first)){
-                                if(manageHidden)manageHidden=false else if(categories)categories=false else settings=false
-                            }
-                        }
-                        if(status.isNotEmpty())Text(status,color=mint,fontSize=14.sp)
-                        if(manageHidden){
-                            val missing=remember(all,hidden){all.filter {hiddenKey(it) in hidden}}
-                            if(missing.isEmpty())Text("All channels are visible")
-                            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                items(missing){ s->Action("Show   ·   "+s.name,Modifier.fillMaxWidth()){
-                                    vm.toggleHidden(hiddenKey(s))
-                                } }
-                            }
-                        } else if(categories){
-                            LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
-                                item { Action(if(!favourites && group==null)"✓ All channels" else "All channels",Modifier.fillMaxWidth()){
-                                    group=null;favourites=false;settings=false
-                                } }
-                                items(groups){ g->Action(if(group==g)"✓ $g" else g,Modifier.fillMaxWidth()){
-                                    group=g;favourites=false;settings=false
-                                } }
-                            }
-                        } else {
-                            if(profile.isNotBlank())Action("Categories    ·    "+(if(favourites)"Favourites" else group?:"All channels"),Modifier.fillMaxWidth()){categories=true}
-                            if(hidden.isNotEmpty())Action("Hidden channels",Modifier.fillMaxWidth()){manageHidden=true}
-                            key(schedule,profile){ Setup(profile,vm,schedule) }
-                        }
-                    }
-                }
-            }
+            TvSettings(vm,profile,schedule,groups,group,all.filter {hiddenKey(it) in hidden},
+                {vm.toggleHidden(hiddenKey(it))},
+                {group=it;favourites=false;settings=false},
+                {settings=false})
         }
     }
 }
 
-@Composable fun Setup(profile:String,vm:Guide,source:Schedule?){
-    val days by vm.days.collectAsState()
-    var form by remember(profile){mutableStateOf(if(profile.isEmpty())"provider" else "")}
+@Composable fun ConnectionForm(profile:String,vm:Guide,source:Schedule?,form:String,back:()->Unit){
     var xtream by remember {mutableStateOf(false)}
     val fields=remember(form){mutableStateListOf("","","","","")}
-    val empty=remember { kotlinx.coroutines.flow.MutableStateFlow("") }
-    val status by (source?.status ?: empty).collectAsState()
     fun valid(value:String)=value.trim().matches(Regex("https?://.+"))
     @Composable fun field(i:Int,title:String){
         OutlinedTextField(fields[i],{fields[i]=it},Modifier.fillMaxWidth(),singleLine=true,label={Text(title)},
@@ -209,31 +167,12 @@ class MainActivity:ComponentActivity(){
             visualTransformation=if(i==0)VisualTransformation.None else PasswordVisualTransformation())
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        if(form==""){
-            Column(Modifier.fillMaxWidth().background(Color.White.copy(.06f),RoundedCornerShape(16.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("Active provider",color=mint)
-                Text(profile+"   ·   "+if(source?.m3u==true)"M3U" else "Xtream Codes",fontSize=21.sp)
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Action("Refresh"){vm.connect(profile,refresh=true)}
-                    Action("Replace"){form="provider"}
-                }
-            }
-            Column(Modifier.fillMaxWidth().background(Color.White.copy(.06f),RoundedCornerShape(16.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("TV guide   ·   "+status,color=mint)
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    listOf(3,7).forEach { n-> Action(if(n==days)"✓ $n days" else "$n days"){if(n!=days)vm.duration(n)} }
-                    }
-                Action("Refresh guide"){vm.refreshGuide()}
-                if(source?.m3u==true)Action(if(source.attached)"Edit secondary XMLTV" else "Add secondary XMLTV"){form="xml"}
-            }
-        } else {
-            if(profile.isNotEmpty())Action("Cancel"){form=""}
             if(form=="xml"){
                 Text("Secondary XMLTV",color=mint)
                 Text("Fills gaps in the playlist guide. Channel IDs must match.")
                 field(4,"XMLTV or XMLTV.gz URL")
-                if(valid(fields[4]))Action("Save XMLTV"){vm.connect(profile,xml=fields[4].trim());form=""}
-                if(source?.attached==true)Action("Detach secondary XMLTV"){vm.connect(profile,xml="");form=""}
+                if(valid(fields[4]))Action("Save XMLTV"){vm.connect(profile,xml=fields[4].trim());back()}
+                if(source?.attached==true)Action("Detach secondary XMLTV"){vm.connect(profile,xml="");back()}
             } else {
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Action(if(!xtream)"✓ M3U" else "M3U"){xtream=false}
@@ -250,10 +189,9 @@ class MainActivity:ComponentActivity(){
                         vm.connect(fields[0].trim(),JSONObject().put("server",fields[1].trim())
                             .put("user",if(xtream)fields[2] else "").put("pass",if(xtream)fields[3] else "")
                             .put("secondary",if(xtream)"" else fields[4].trim()))
-                        if(profile.isNotBlank())form=""
+                        if(profile.isNotBlank())back()
                     }
                 }
             }
-        }
     }
 }

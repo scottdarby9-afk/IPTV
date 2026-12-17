@@ -19,10 +19,10 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable fun Cinema(stream:Stream,full:Boolean,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
+@Composable fun Cinema(stream:Stream,full:Boolean,tuned:Boolean,prefs:TvOptions,preview:Modifier,switch:(Int)->Unit,close:()->Unit){
     val context=LocalContext.current
     val focus=remember { FocusRequester() }
-    val player=remember { ExoPlayer.Builder(context).build() }
+    val player=remember { ExoPlayer.Builder(context).build().apply { volume=0f } }
     var failed by remember { mutableStateOf(false) }
     var show by remember(stream){ mutableStateOf(true) }
     var paused by remember { mutableStateOf(false) }
@@ -38,8 +38,14 @@ import kotlinx.coroutines.delay
         if(!paused)player.play()
         onPauseOrDispose { player.pause() }
     }
+    LaunchedEffect(full,tuned,prefs.guideAudio){
+        player.volume=prefs.volume(full,tuned)
+    }
+    LaunchedEffect(prefs.captions){
+        player.trackSelectionParameters=player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!prefs.captions).build()
+    }
     LaunchedEffect(full){
-        player.volume=if(full)1f else 0f
         if(full){focus.requestFocus();show=true}
     }
     LaunchedEffect(stream,full){
@@ -67,7 +73,7 @@ import kotlinx.coroutines.delay
         }
         true
     }.focusable(enabled=full)){
-        AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },update={ it.resizeMode=if(full) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM },modifier=Modifier.fillMaxSize())
+        AndroidView(factory={ PlayerView(it).apply { useController=false; isFocusable=false; this.player=player; keepScreenOn=true } },update={ it.resizeMode=if(full && !prefs.zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM },modifier=Modifier.fillMaxSize())
         if(!full && failed)Text("Preview unavailable",Modifier.align(Alignment.CenterEnd).padding(end=26.dp),color=mint,fontSize=13.sp)
         if(full && (show || failed || paused)) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xda101620)).padding(32.dp)){
             Text(stream.group,color=mint)

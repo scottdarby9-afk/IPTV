@@ -59,6 +59,14 @@ class Guide(app:Application):AndroidViewModel(app){
     val guide=MutableStateFlow<Schedule?>(null)
     private val prefs=app.getSharedPreferences("startup",0)
     private val listings=Listings(app)
+    val options=MutableStateFlow(TvOptions())
+    fun configure(next:TvOptions){
+        options.value=next
+        prefs.edit().putBoolean("audio",next.guideAudio).putBoolean("zoom",next.zoom)
+            .putBoolean("captions",next.captions).putBoolean("logos",next.logos)
+            .putBoolean("marker",next.marker).putBoolean("compact",next.compact)
+            .putBoolean("clock24",next.clock24).apply()
+    }
     val hidden=MutableStateFlow<Set<String>>(emptySet())
     fun toggleHidden(key:String){
         val next=if(key in hidden.value)hidden.value-key else hidden.value+key
@@ -91,6 +99,12 @@ class Guide(app:Application):AndroidViewModel(app){
             }
         }
         viewModelScope.launch {
+            options.value=withContext(Dispatchers.IO){
+                TvOptions(prefs.getBoolean("audio",true),prefs.getBoolean("zoom",false),
+                    prefs.getBoolean("captions",false),prefs.getBoolean("logos",true),
+                    prefs.getBoolean("marker",true),prefs.getBoolean("compact",false),
+                    prefs.getBoolean("clock24",true))
+            }
             val saved=names.first()
             hidden.value=withContext(Dispatchers.IO){prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()}
             days.value=withContext(Dispatchers.IO){prefs.getInt("days",3)}
