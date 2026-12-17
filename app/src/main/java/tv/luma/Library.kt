@@ -59,6 +59,12 @@ class Guide(app:Application):AndroidViewModel(app){
     val guide=MutableStateFlow<Schedule?>(null)
     private val prefs=app.getSharedPreferences("startup",0)
     private val listings=Listings(app)
+    val hidden=MutableStateFlow<Set<String>>(emptySet())
+    fun toggleHidden(key:String){
+        val next=if(key in hidden.value)hidden.value-key else hidden.value+key
+        hidden.value=next
+        prefs.edit().putStringSet("hidden",next).apply()
+    }
     val days=MutableStateFlow(3)
     private var update:Job?=null
     fun refreshGuide(){
@@ -86,6 +92,7 @@ class Guide(app:Application):AndroidViewModel(app){
         }
         viewModelScope.launch {
             val saved=names.first()
+            hidden.value=withContext(Dispatchers.IO){prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()}
             days.value=withContext(Dispatchers.IO){prefs.getInt("days",3)}
             val last=withContext(Dispatchers.IO){ prefs.getString("profile",null) }
             if(current.value.isEmpty()){

@@ -29,3 +29,9 @@ Eight JVM tests passed. Lint reported zero errors and 15 warnings. Fixed a cold-
 Guide focus updates programme information and channel artwork independently from the tuned stream. The header uses a larger muted live backdrop and contrast gradients. Removed generated channel numbers, provider summary, sidebar and time step buttons. Added underlined dates, a bottom-left cog and right-side Settings with Categories and Favourites.
 
 Nine local JVM tests passed. On Chromecast verified guide launch, logo presence, full-screen playback, return to a continuing stream, navigation between guide rows and opening the settings panel. Categories opened during device testing. The final nested Back transition still needs manual confirmation. Header artwork depends on provider metadata. New sessions start on the first stream.
+
+## 0.5.0 Docked navigation and channel actions
+
+Added the Luma rail, remote hold menu, persistent hidden channels, 30-minute horizontal navigation and a compact scrolling date strip. Narrowed the live backdrop to the right 51% and extended the fade to the timeline. Removed the star column.
+
+Chromecast checks covered date scrolling, timeline movement, rail focus, long-press favourite add/remove and hide/restore via Settings. Restored initial preferences and standby. Ten JVM tests passed. Debug lint had 16 warnings and no errors. Device checks used ADB remote events and accessibility state. Gradient appearance still needs visual review.

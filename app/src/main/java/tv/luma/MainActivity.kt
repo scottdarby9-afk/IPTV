@@ -67,15 +67,20 @@ class MainActivity:ComponentActivity(){
     var group by remember(profile){ mutableStateOf<String?>(null) }
     var favourites by remember(profile){ mutableStateOf(false) }
     var tuned by remember(profile){ mutableStateOf<Stream?>(null) }
-    val cog=remember { FocusRequester() }
+    val rail=remember { FocusRequester() }
+    val grid=remember { FocusRequester() }
+    var options by remember { mutableStateOf<Stream?>(null) }
+    val hidden by vm.hidden.collectAsState()
+    fun hiddenKey(s:Stream)=listOf(profile,s.group,s.name).joinToString(""){"${it.length}:$it"}
     fun id(s:Stream)=listOf(profile,s.group,s.name).joinToString("\u0000")
-    val visible=remember(all,group,favourites,stars,profile){
-        all.filter { (group==null || it.group==group) && (!favourites || id(it) in stars) }
+    val visible=remember(all,group,favourites,stars,profile,hidden){
+        all.filter { (hidden.isEmpty() || hiddenKey(it) !in hidden) && (group==null || it.group==group) && (!favourites || id(it) in stars) }
     }
+    val unhidden=remember(all,hidden,profile){if(hidden.isEmpty())all else all.filterNot {hiddenKey(it) in hidden}}
     val groups=remember(all){all.map { it.group }.distinct()}
-    val channel=remember(tuned,all){
+    val channel=remember(tuned,unhidden){
         val last=tuned
-        all.firstOrNull { it===last || last!=null && it.name==last.name && it.group==last.group } ?: all.firstOrNull()
+        unhidden.firstOrNull { it===last || last!=null && it.name==last.name && it.group==last.group } ?: unhidden.firstOrNull()
     }
     LaunchedEffect(profile){if(profile.isNotEmpty())settings=false}
     BackHandler(!full && !settings && (group!=null || favourites)){
@@ -83,9 +88,9 @@ class MainActivity:ComponentActivity(){
     }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xff163034),Color(0xff10171c),Color(0xff080e13))))){
         if(channel!=null){
-            Cinema(channel,full,Modifier.align(Alignment.TopEnd).fillMaxWidth(.68f).height(198.dp),
+            Cinema(channel,full,Modifier.align(Alignment.TopEnd).fillMaxWidth(.51f).height(233.dp),
                 { step->
-                    val pool=if(channel in visible)visible else all
+                    val pool=if(channel in visible)visible else unhidden
                     tuned=pool[(pool.indexOf(channel)+step+pool.size)%pool.size]
                 }){full=false}
         }
@@ -94,61 +99,85 @@ class MainActivity:ComponentActivity(){
                 Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally){
                     Text("L U M A",fontSize=32.sp,color=mint)
                     if(status.isNotBlank())Text(status)
-                    else Action("Connect a provider"){settings=true}
+                    else Action(if(all.isEmpty())"Connect a provider" else "Manage hidden channels"){settings=true}
                 }
             } else {
-                Box(Modifier.fillMaxWidth().height(202.dp)
-                    .background(Brush.horizontalGradient(0f to Color(0xff0b191e),.33f to Color(0xff0b191e),.54f to Color(0xcf0b191e),.80f to Color(0x180b191e),1f to Color.Transparent))
-                    .background(Brush.verticalGradient(0f to Color.Transparent,.60f to Color.Transparent,1f to Color(0xff111d22))))
-                Box(Modifier.fillMaxSize().padding(top=198.dp).background(Brush.linearGradient(
+                Box(Modifier.fillMaxWidth().height(234.dp)
+                    .background(Brush.horizontalGradient(0f to Color(0xff0b191e),.49f to Color(0xff0b191e),.59f to Color(0xd90b191e),.76f to Color(0x370b191e),1f to Color.Transparent))
+                    .background(Brush.verticalGradient(0f to Color.Transparent,.47f to Color.Transparent,.75f to Color(0x99111d22),.92f to Color(0xf5111d22),1f to Color(0xff111d22))))
+                Box(Modifier.fillMaxSize().padding(top=233.dp).background(Brush.linearGradient(
                     listOf(Color(0xff111d22),Color(0xff10171c),Color(0xff080e13)))))
-                Column(Modifier.fillMaxSize().padding(horizontal=22.dp).padding(bottom=10.dp)
+                Column(Modifier.fillMaxSize().padding(start=72.dp,end=20.dp,bottom=10.dp)
                     .onPreviewKeyEvent {
                         if(it.type==KeyEventType.KeyDown && it.key==Key.Menu){settings=true;true}else false
                     }){
                     key(group,favourites,schedule){
                         schedule?.let { source->
-                            Timeline(visible,source,{id(it) in stars},{vm.toggle(id(it),id(it) in stars)},cog,channel){
+                            Timeline(visible,source,{options=it},rail,grid,channel){
                                 tuned=visible[it];full=true
                             }
                         }
                     }
                 }
             }
-            var hot by remember { mutableStateOf(false) }
-            Box(Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=10.dp).size(42.dp)
-                .focusRequester(cog).onFocusChanged { hot=it.isFocused }
-                .background(if(hot)mint else Color.White.copy(.07f),RoundedCornerShape(14.dp))
-                .semantics { contentDescription="Settings" }.clickable {settings=true},contentAlignment=Alignment.Center){
-                Icon(Icons.Default.Settings,null,tint=if(hot)Color.Black else Color.White)
+            LumaRail(rail,grid,favourites,visible.isNotEmpty(),{
+                if(!favourites && group==null && visible.isNotEmpty())grid.requestFocus()
+                group=null; favourites=false
+            },{
+                if(favourites && visible.isNotEmpty())grid.requestFocus()
+                group=null; favourites=true
+            }){settings=true}
+            if(visible.isEmpty() && all.isNotEmpty())LaunchedEffect(Unit){rail.requestFocus()}
+        }
+        options?.let { ch->
+            val first=remember { FocusRequester() }
+            Dialog(onDismissRequest={options=null}){
+                LaunchedEffect(Unit){first.requestFocus()}
+                Column(Modifier.width(344.dp).background(Color(0xff102126),RoundedCornerShape(18.dp)).padding(22.dp),
+                    verticalArrangement=Arrangement.spacedBy(12.dp)){
+                    Text(ch.name,fontSize=20.sp,color=mint,maxLines=2)
+                    val saved=id(ch) in stars
+                    Action(if(saved)"Remove from Favourites" else "Add to Favourites",Modifier.fillMaxWidth().focusRequester(first)){
+                        vm.toggle(id(ch),saved);options=null
+                    }
+                    Action(if(hiddenKey(ch) in hidden)"Show channel" else "Hide channel",Modifier.fillMaxWidth()){
+                        vm.toggleHidden(hiddenKey(ch));options=null
+                    }
+                    Action("Cancel",Modifier.fillMaxWidth()){options=null}
+                }
             }
-            if(visible.isEmpty() && all.isNotEmpty())LaunchedEffect(Unit){cog.requestFocus()}
         }
         if(settings){
             var categories by remember { mutableStateOf(false) }
-            Dialog(onDismissRequest={if(categories)categories=false else settings=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+            var manageHidden by remember { mutableStateOf(false) }
+            Dialog(onDismissRequest={if(manageHidden)manageHidden=false else if(categories)categories=false else settings=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
                 val first=remember { FocusRequester() }
                 val slide=remember { Animatable(1f) }
                 LaunchedEffect(Unit){slide.animateTo(0f,tween(180))}
-                LaunchedEffect(categories){first.requestFocus()}
+                LaunchedEffect(categories,manageHidden){first.requestFocus()}
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(.46f))){
                     Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(476.dp)
                         .graphicsLayer { translationX=size.width*slide.value }
                         .background(Color(0xff101c21)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(if(categories)"Categories" else "Settings",Modifier.weight(1f),fontSize=27.sp)
-                            Action(if(categories)"Back" else "Close",Modifier.focusRequester(first)){
-                                if(categories)categories=false else settings=false
+                            Text(if(manageHidden)"Hidden channels" else if(categories)"Categories" else "Settings",Modifier.weight(1f),fontSize=27.sp)
+                            Action(if(categories || manageHidden)"Back" else "Close",Modifier.focusRequester(first)){
+                                if(manageHidden)manageHidden=false else if(categories)categories=false else settings=false
                             }
                         }
                         if(status.isNotEmpty())Text(status,color=mint,fontSize=14.sp)
-                        if(categories){
+                        if(manageHidden){
+                            val missing=remember(all,hidden){all.filter {hiddenKey(it) in hidden}}
+                            if(missing.isEmpty())Text("All channels are visible")
+                            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                items(missing){ s->Action("Show   ·   "+s.name,Modifier.fillMaxWidth()){
+                                    vm.toggleHidden(hiddenKey(s))
+                                } }
+                            }
+                        } else if(categories){
                             LazyColumn(verticalArrangement=Arrangement.spacedBy(7.dp)){
                                 item { Action(if(!favourites && group==null)"✓ All channels" else "All channels",Modifier.fillMaxWidth()){
                                     group=null;favourites=false;settings=false
-                                } }
-                                item { Action(if(favourites)"✓ Favourites" else "Favourites",Modifier.fillMaxWidth()){
-                                    group=null;favourites=true;settings=false
                                 } }
                                 items(groups){ g->Action(if(group==g)"✓ $g" else g,Modifier.fillMaxWidth()){
                                     group=g;favourites=false;settings=false
@@ -156,6 +185,7 @@ class MainActivity:ComponentActivity(){
                             }
                         } else {
                             if(profile.isNotBlank())Action("Categories    ·    "+(if(favourites)"Favourites" else group?:"All channels"),Modifier.fillMaxWidth()){categories=true}
+                            if(hidden.isNotEmpty())Action("Hidden channels",Modifier.fillMaxWidth()){manageHidden=true}
                             key(schedule,profile){ Setup(profile,vm,schedule) }
                         }
                     }

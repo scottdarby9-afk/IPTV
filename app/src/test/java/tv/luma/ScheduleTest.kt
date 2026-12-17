@@ -13,6 +13,13 @@ class ScheduleTest {
         assertEquals(7*48*HALF,horizon(start,7)-start)
         assertNotEquals(dayKey(start),dayKey(horizon(start,1)))
     }
+    @Test fun scrolling(){
+        val end=HALF*20
+        assertEquals(HALF,shiftGuide(0,0,end,true))
+        assertEquals(0L,shiftGuide(HALF,0,end,false))
+        assertEquals(0L,shiftGuide(0,0,end,false))
+        assertEquals(end,shiftGuide(end,0,end,true))
+    }
     @Test fun offsets(){
         assertEquals(3600000L,stamp("20261025013000 +0000")!!-stamp("20261025013000 +0100")!!)
         assertEquals(0L,stamp("197001010000")!!)

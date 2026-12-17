@@ -25,8 +25,8 @@ import java.util.*
 private data class Listing(val shows:List<Show>,val status:String)
 private class Selection(val channel:Stream,val show:Show?,val status:String)
 
-@Composable fun ColumnScope.Timeline(rows:List<Stream>,schedule:Schedule,saved:(Stream)->Boolean,
-    star:(Stream)->Unit,cog:FocusRequester,tuned:Stream,play:(Int)->Unit){
+@Composable fun ColumnScope.Timeline(rows:List<Stream>,schedule:Schedule,options:(Stream)->Unit,
+    rail:FocusRequester,grid:FocusRequester,tuned:Stream,play:(Int)->Unit){
     if(rows.isEmpty()){Text("No channels in this group");return}
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit){ while(true){ delay(30000); now=System.currentTimeMillis() } }
@@ -39,7 +39,8 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
     val date=remember { SimpleDateFormat("EEE d MMM",Locale.getDefault()) }
     fun time(t:Long)=clock.format(Date(t))
     val selection=remember(rows){ mutableStateOf<Selection?>(null) }
-    val start=remember(rows){rows.indexOf(tuned).coerceAtLeast(0)}
+    var anchor by remember { mutableStateOf(rows.indexOf(tuned).coerceAtLeast(0)) }
+    val start=anchor.coerceAtMost(rows.lastIndex)
     val state=rememberLazyListState(initialFirstVisibleItemIndex=start)
     var needsFocus by remember(rows){ mutableStateOf(true) }
     val revision by schedule.revision.collectAsState()
@@ -64,7 +65,7 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
         }
     }
     val label=190.dp
-    LazyRow(Modifier.padding(start=42.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)){
+    LazyRow(Modifier.width(400.dp),horizontalArrangement=Arrangement.spacedBy(0.dp)){
         item { DateTab("Now  "+time(now),from==base){offset=0} }
         items(schedule.days+1){ day->
             val midnight=Calendar.getInstance().apply {
@@ -78,17 +79,17 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
             }
         }
     }
-    Column(Modifier.padding(start=42.dp).weight(1f)){
+    Column(Modifier.weight(1f)){
     Row(Modifier.fillMaxWidth()){
         Text(date.format(Date(from)),Modifier.width(label),color=mint,fontSize=14.sp)
         repeat(3){ Text(time(from+it*HALF),Modifier.weight(1f),fontSize=14.sp) }
-        Spacer(Modifier.width(52.dp))
+
     }
     Box(Modifier.weight(1f).fillMaxWidth()){
-        LazyColumn(state=state,verticalArrangement=Arrangement.spacedBy(3.dp)){
+        LazyColumn(modifier=Modifier.focusRequester(grid).focusGroup(),state=state,verticalArrangement=Arrangement.spacedBy(3.dp)){
             itemsIndexed(rows){ i,ch->
                 val initial=remember { FocusRequester() }
-                val favourite=remember { FocusRequester() }
+
                 if(i==start && needsFocus)LaunchedEffect(rows){ initial.requestFocus(); needsFocus=false }
                 var listing by remember(ch,schedule){ mutableStateOf(Listing(emptyList(),"Loading guide…")) }
                 LaunchedEffect(ch,schedule,revision){
@@ -105,42 +106,46 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
                 var focused by remember(ch){mutableIntStateOf(-1)}
                 LaunchedEffect(focused,listing,now,from){
                     if(focused>=0 || i==start && selection.value==null){
-                        val moment=parts.getOrNull(focused-1)?.start ?: maxOf(now,from)
+                        val moment=maxOf(now,from)
                         val show=listing.shows.firstOrNull { moment>=it.start && moment<it.end }
                         selection.value=Selection(ch,show,listing.status)
 
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(39.dp),verticalAlignment=Alignment.CenterVertically){
-                    Cell(ch.name,Modifier.focusRequester(initial).focusProperties { left=cog }.width(label),true,
-                        {focused=if(it)0 else -1}){play(i)}
+                Row(Modifier.fillMaxWidth().height(39.dp).onPreviewKeyEvent { e->
+                    when(e.key){
+                        Key.DirectionRight,Key.DirectionLeft->{
+                            if(e.type==KeyEventType.KeyDown){
+                                if(e.key==Key.DirectionLeft && from==base){
+                                    if(e.nativeKeyEvent.repeatCount==0)rail.requestFocus()
+                                } else {
+                                    val next=shiftGuide(from,base,limit,e.key==Key.DirectionRight)
+                                    offset=if(next==base)0L else next
+                                }
+                            }
+                            true
+                        }
+                        else->false
+                    }
+                },verticalAlignment=Alignment.CenterVertically){
+                    ChannelName(ch.name,Modifier.focusRequester(initial).width(label),
+                        {active->focused=if(active)0 else -1;if(active)anchor=i},{options(ch)}){play(i)}
                     Row(Modifier.weight(1f)){
-                        parts.forEachIndexed { index,p->
-                            val width=(p.end-p.start).toFloat()
-                            Cell(p.title.ifBlank { if(parts.size==1)listing.status else "—" },
-                                Modifier.weight(width).onPreviewKeyEvent { e->
-                                    if(e.type!=KeyEventType.KeyDown)false
-                                    else if(e.key==Key.DirectionRight && index==parts.lastIndex && from<limit && e.nativeKeyEvent.repeatCount>0){
-                                        offset=minOf(limit,from+span)
-                                        initial.requestFocus()
-                                        true
-                                    } else if(e.key==Key.DirectionLeft && index==0 && from>base && e.nativeKeyEvent.repeatCount>0){
-                                        offset=maxOf(base,from-span)
-                                        initial.requestFocus()
-                                        true
-                                    } else false
-                                },false,{focused=if(it)index+1 else -1}){play(i)}
+                        parts.forEach { p->
+                            val current=focused>=0 && maxOf(now,from) in p.start until p.end
+                            Box(Modifier.weight((p.end-p.start).toFloat()).fillMaxHeight().padding(horizontal=1.dp)
+                                .background(if(current)mint.copy(.16f) else Color(0x16ffffff),RoundedCornerShape(7.dp))
+                                .border(1.dp,Color.White.copy(.10f),RoundedCornerShape(7.dp))
+                                .padding(horizontal=9.dp),contentAlignment=Alignment.CenterStart){
+                                Text(p.title.ifBlank {if(parts.size==1)listing.status else "—"},color=Color.White,
+                                    fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
                         }
                     }
-                    Cell(if(saved(ch))"★" else "☆",Modifier.focusRequester(favourite).onPreviewKeyEvent { e->
-                        if(e.type==KeyEventType.KeyDown && e.key==Key.DirectionRight && from<limit){
-                            offset=minOf(limit,from+span); initial.requestFocus();true
-                        } else false
-                    }.width(52.dp),true,{if(it)focused=0}){star(ch)}
                 }
             }
         }
-        if(now in from until from+span)BoxWithConstraints(Modifier.fillMaxSize().padding(start=label,end=52.dp)){
+        if(now in from until from+span)BoxWithConstraints(Modifier.fillMaxSize().padding(start=label)){
             Spacer(Modifier.offset(x=maxWidth*((now-from).toFloat()/span)).width(2.dp).fillMaxHeight().background(mint.copy(.58f)))
         }
     }
@@ -149,23 +154,43 @@ private class Selection(val channel:Stream,val show:Show?,val status:String)
 
 @Composable private fun DateTab(label:String,selected:Boolean,choose:()->Unit){
     var hot by remember {mutableStateOf(false)}
-    Box(Modifier.height(35.dp).onFocusChanged {hot=it.isFocused}
+    Box(Modifier.width(100.dp).height(35.dp).onFocusChanged {hot=it.isFocused}
         .drawBehind {
-            if(hot || selected)drawLine(if(hot)Color.White else mint,Offset(0f,size.height-4f),
-                Offset(size.width,size.height-4f),if(hot)4.dp.toPx() else 2.dp.toPx())
+            if(hot || selected)drawLine(if(hot)Color.White else mint,Offset(8.dp.toPx(),size.height-4f),
+                Offset(size.width-8.dp.toPx(),size.height-4f),if(hot)4.dp.toPx() else 2.dp.toPx())
         }.clickable(onClick=choose),contentAlignment=Alignment.Center){
         Text(label,color=if(hot)Color.White else if(selected)mint else Color(0xffb6c4ca),fontSize=14.sp)
     }
 }
 
-@Composable private fun Cell(text:String,mod:Modifier,channel:Boolean,focus:(Boolean)->Unit,click:()->Unit){
+@Composable private fun ChannelName(text:String,mod:Modifier,focus:(Boolean)->Unit,hold:()->Unit,play:()->Unit){
     var active by remember {mutableStateOf(false)}
+    val scope=rememberCoroutineScope()
+    var timer by remember { mutableStateOf<Job?>(null) }
+    val latestHold by rememberUpdatedState(hold)
+    val timeout=android.view.ViewConfiguration.getLongPressTimeout().toLong()
     val shape=RoundedCornerShape(7.dp)
     Box(mod.fillMaxHeight().padding(horizontal=1.dp)
-        .background(if(active)mint else if(channel)Color(0x3095dacb) else Color(0x16ffffff),shape)
-        .border(1.dp,Color.White.copy(.10f),shape)
-        .onFocusChanged {active=it.isFocused;focus(active)}.clickable(onClick=click)
-        .padding(horizontal=9.dp),contentAlignment=Alignment.CenterStart){
+        .background(if(active)mint else Color(0x3095dacb),shape)
+        .onFocusChanged {
+            active=it.isFocused
+            if(!active){timer?.cancel();timer=null}
+            focus(active)
+        }.onPreviewKeyEvent { event->
+            if(event.key!=Key.DirectionCenter && event.key!=Key.Enter && event.key!=Key.NumPadEnter)false
+            else {
+                if(event.type==KeyEventType.KeyDown && event.nativeKeyEvent.isLongPress && timer!=null){
+                    timer?.cancel();timer=null;hold()
+                }else if(event.type==KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount==0){
+                    timer?.cancel()
+                    timer=scope.launch { delay(timeout);timer=null;latestHold() }
+                }else if(event.type==KeyEventType.KeyUp && timer!=null){
+                    timer?.cancel();timer=null
+                    if(event.nativeKeyEvent.eventTime-event.nativeKeyEvent.downTime>=timeout)hold() else play()
+                }
+                true
+            }
+        }.clickable(onClick=play).padding(horizontal=9.dp),contentAlignment=Alignment.CenterStart){
         Text(text,color=if(active)Color(0xff092622) else Color.White,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
